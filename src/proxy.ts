@@ -23,6 +23,9 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
     return NextResponse.redirect(new URL(`${pathname}${request.nextUrl.search}`, canonicalPublicOrigin));
   }
 
+  // Exact stateless public reader only. Private/account routes still use Clerk.
+  if (pathname === "/api/mobile/guest-solo") return NextResponse.next();
+
   return clerkProxy(request, event);
 }
 

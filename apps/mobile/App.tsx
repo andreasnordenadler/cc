@@ -54,6 +54,7 @@ import { completeAppleSignIn } from "./src/auth/completeAppleSignIn";
 import { startNativeAppleSignIn } from "./src/auth/startNativeAppleSignIn";
 import { isFacebookSignInEnabled } from "./src/auth/isFacebookSignInEnabled";
 import { completeSocialSignIn, socialSignInErrorMessage } from "./src/auth/completeSocialSignIn";
+import { appleAuthSupportReference, type AppleAuthDiagnostic } from "./src/auth/appleAuthDiagnostics";
 import { isAppleSignInCancellation, runAppleSignInWithOAuthFallback } from "./src/auth/runAppleSignInWithOAuthFallback";
 import { completeMobilePasswordReset, prepareMobilePasswordReset, verifyMobilePasswordResetCode as verifyMobilePasswordResetCodeWithClerk } from "./src/auth/mobilePasswordReset";
 import { continueMobilePasswordSignInSecondFactor, startMobilePasswordSignIn } from "./src/auth/mobilePasswordSignIn";
@@ -65,6 +66,7 @@ import { createModalAccessibilityController } from "./src/accessibility/modalAcc
 import { getPasswordAuthFieldSemantics } from "./src/accessibility/passwordAuthFieldSemantics";
 import { createLiveProgrammaticScrollPreference, createReducedMotionPreferenceController, shouldAnimateRefreshIcon } from "./src/accessibility/reducedMotionPreference";
 import { OFFLINE_MOBILE_BOOTSTRAP } from "./src/data/offlineBootstrap";
+import { GuestSoloProvider, GuestSoloSummary, GuestOfficialSoloCard, useGuestSolo } from "./src/guest/GuestSoloUI";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
 import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
@@ -1325,6 +1327,7 @@ const TABS: Array<
 export default function App() {
   return (
     <SafeAreaProvider>
+      <GuestSoloProvider>
       {isClerkMobileAuthConfigured() ? (
         <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={clerkTokenCache} experimental={{ rethrowOfflineNetworkErrors: true }}>
           <ClerkMobileShell />
@@ -1332,6 +1335,7 @@ export default function App() {
       ) : (
         <MobileShell authBridge={signedOutAuthBridge} />
       )}
+      </GuestSoloProvider>
     </SafeAreaProvider>
   );
 }
@@ -1386,6 +1390,12 @@ function ClerkMobileShell() {
   const startGoogleSignIn = useCallback(() => startSocialSignIn("oauth_google"), [startSocialSignIn]);
   const startFacebookSignIn = useCallback(() => startSocialSignIn("oauth_facebook"), [startSocialSignIn]);
   const startAppleSignIn = useCallback(async () => {
+    // Attempt-local and memory-only; no provider payload, identifiers or telemetry.
+    const appleDiagnostics: AppleAuthDiagnostic[] = [];
+    const reportAppleDiagnostic = (event: AppleAuthDiagnostic) => {
+      appleDiagnostics.push(event);
+      if (appleDiagnostics.length > 24) appleDiagnostics.shift();
+    };
     try {
       if (!signInLoaded || !signUpLoaded) {
         throw new Error("Sign-in is still loading. Try again in a moment.");
@@ -1402,6 +1412,7 @@ function ClerkMobileShell() {
           createSignIn: (params) => signIn.create(params),
           createSignUp: (params) => signUp.create(params),
           setActive: setSignInActive ?? setSignUpActive,
+          onDiagnostic: reportAppleDiagnostic,
         }),
         completeNative: completeAppleSignIn,
         startOAuth: () => startSSOFlow({
@@ -1409,10 +1420,11 @@ function ClerkMobileShell() {
           redirectUrl: mobileOAuthRedirectUrl,
         }),
         completeOAuth: completeSocialSignIn,
+        onDiagnostic: reportAppleDiagnostic,
       });
     } catch (caught) {
       if (isAppleSignInCancellation(caught)) return;
-      Alert.alert("Sign-in error", socialSignInErrorMessage(caught));
+      Alert.alert("Sign-in error", `${socialSignInErrorMessage(caught)}\n\n${appleAuthSupportReference(appleDiagnostics)}`);
     }
   }, [setSignInActive, setSignUpActive, signIn, signInLoaded, signUp, signUpLoaded, startSSOFlow]);
 
@@ -2092,6 +2104,7 @@ function TodayDashboard({
   onOpenMultiplayerCreate,
   onOpenSupport,
   onSelectChallenge,
+  onOpenChallengeDetail,
   onRefreshActiveProof,
   homeProofRefreshFeedback,
   onAccountUpdated,
@@ -2103,6 +2116,7 @@ function TodayDashboard({
   onOpenMultiplayerCreate: () => void;
   onOpenSupport: () => void;
   onSelectChallenge: (challengeId: string, nextTab?: AppTab) => void;
+  onOpenChallengeDetail: (challengeId: string) => void;
   onRefreshActiveProof: (challengeId: string) => Promise<MobileHomeProofRefreshFeedback | null>;
   homeProofRefreshFeedback: MobileHomeProofRefreshFeedback | null;
   onAccountUpdated: AccountUpdatedCallback;
@@ -2322,11 +2336,11 @@ function TodayDashboard({
           <Image source={SQC_COAT_OF_ARMS_ASSET} style={compactStyles.freshGuestCoat} resizeMode="contain" />
         </View>
         <View style={compactStyles.freshPanelCentered}>
-          <Text accessibilityRole="header" style={[compactStyles.freshSectionTitle, compactStyles.centerText]}>Sign in to continue.</Text>
-          <Text style={[compactStyles.freshBody, compactStyles.centerText]}>Chess, but with stupidly hard side quests — solo or multiplayer. Browse the live boards first; sign in when you want Side Quest Chess to save progress, verify proof, or join a table.</Text>
+          <Text accessibilityRole="header" style={[compactStyles.freshSectionTitle, compactStyles.centerText]}>Start a Solo adventure.</Text>
+          <GuestSoloSummary bootstrap={bootstrap} onOpen={onOpenChallengeDetail} />
           <View style={compactStyles.guestBrowseActions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Browse Solo Side Quests" style={compactStyles.secondaryAction} onPress={() => onSelectTab("sideQuests")}>
-              <Text style={compactStyles.secondaryActionText}>Browse Solo Side Quests</Text>
+              <Text style={compactStyles.secondaryActionText}>Choose a Solo Side Quest</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Browse Multiplayer Side Quests" style={compactStyles.secondaryAction} onPress={() => onSelectTab("multiplayerSideQuests")}>
               <Text style={compactStyles.secondaryActionText}>Browse Multiplayer Side Quests</Text>
@@ -5063,8 +5077,9 @@ function QuestBoardDashboard({
   const completedQuestCloseButtonRef = useRef<View>(null);
   const customBuilderCloseButtonRef = useRef<View>(null);
   const signedIn = isAuthenticatedAccount(account) ? account : null;
-  const completedIds = new Set(signedIn?.progress.completedChallengeIds ?? []);
-  const activeId = signedIn?.activeQuest && !signedIn.activeQuest.completed ? signedIn.activeQuest.id : null;
+  const guest = useGuestSolo();
+  const completedIds = new Set(signedIn?.progress.completedChallengeIds ?? Object.keys(guest.state.completed));
+  const activeId = signedIn ? signedIn.activeQuest && !signedIn.activeQuest.completed ? signedIn.activeQuest.id : null : guest.state.active?.challengeId ?? null;
   const activeOfficialChallenge = signedIn?.activeQuest?.id ? bootstrap.challenges.find((challenge) => challenge.id === signedIn.activeQuest?.id) ?? null : null;
   const activeCustomQuest = signedIn?.activeQuest?.id ? [...(signedIn.customSideQuests ?? []), ...(signedIn.communitySideQuests ?? [])].find((quest) => quest.id === signedIn.activeQuest?.id) ?? null : null;
   const activeChallenge = activeOfficialChallenge ?? (signedIn?.activeQuest ? buildCustomActiveChallenge(signedIn.activeQuest, activeCustomQuest) : null);
@@ -5614,7 +5629,7 @@ function QuestBoardDashboard({
       }
 
       if (pendingSideQuestDetailId) {
-        if (pendingSideQuestDetailId === activeId) {
+        if (signedIn && pendingSideQuestDetailId === activeId) {
           setCurrentDetailOpen(true);
           setDetailChallengeId(null);
           setCompletedDetailId(null);
@@ -5628,7 +5643,7 @@ function QuestBoardDashboard({
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [activeId, onConsumePendingQuestOpen, pendingCompletedDetailId, pendingSideQuestDetailId]);
+  }, [activeId, onConsumePendingQuestOpen, pendingCompletedDetailId, pendingSideQuestDetailId, signedIn]);
 
   return (
     <View style={compactStyles.stack}>
@@ -5712,6 +5727,10 @@ function QuestBoardDashboard({
                 onPress={() => {
                   if (comingSoon) {
                     Alert.alert(challenge.title, `Coming ${comingSoonDate ?? "soon"}.`);
+                    return;
+                  }
+                  if (!signedIn) {
+                    setDetailChallengeId(challenge.id);
                     return;
                   }
                   if (completed) {
@@ -6352,6 +6371,7 @@ function QuestBoardDashboard({
 
 function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenCompletedQuestDetail, onClose }: { bootstrap: MobileBootstrap; account: MobileAccountResponse | null; onOpenChallengeDetail: (challengeId: string) => void; onOpenCompletedQuestDetail: (challengeId: string) => void; onClose: () => void }) {
   const signedIn = isAuthenticatedAccount(account) ? account : null;
+  const guest = useGuestSolo();
   const officialChallengeById = new Map(bootstrap.challenges.map((challenge) => [challenge.id, challenge]));
   const completedQuests = signedIn?.completedQuests ?? [];
   const multiplayerTrophies = signedIn?.multiplayerTrophies ?? [];
@@ -6359,11 +6379,11 @@ function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenC
   const communityMultiplayerTrophies = multiplayerTrophies.filter((trophy) => trophy.source !== "official");
   const officialCompleted = completedQuests.filter((quest) => officialChallengeById.has(quest.id));
   const customCompleted = completedQuests.filter((quest) => !officialChallengeById.has(quest.id));
-  const earnedIds = new Set(completedQuests.map((quest) => quest.id));
+  const earnedIds = new Set(signedIn ? completedQuests.map((quest) => quest.id) : Object.keys(guest.state.completed));
   const unlockedCount = completedQuests.length + multiplayerTrophies.length;
   const unlockedSummary = signedIn
     ? `${unlockedCount} unlocked: ${officialCompleted.length} Official Solo Side Quest${officialCompleted.length === 1 ? "" : "s"} · ${officialMultiplayerTrophies.length} Official Multiplayer Side Quest${officialMultiplayerTrophies.length === 1 ? "" : "s"} · ${customCompleted.length + communityMultiplayerTrophies.length} community/custom reward${customCompleted.length + communityMultiplayerTrophies.length === 1 ? "" : "s"}`
-    : "Sign in to sync your cabinet.";
+    : `${earnedIds.size} local Coats of Arms on this device. Separate from account rewards; no automatic cloud transfer.`;
 
   return (
     <View style={compactStyles.stack}>
@@ -6455,7 +6475,7 @@ function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenC
 
       <View style={compactStyles.multiplayerNativeCard} accessibilityLabel="Official Solo Side Quest collection">
         <Text accessibilityRole="header" style={compactStyles.multiplayerCardEyebrow}>Official Solo Side Quest collection</Text>
-        <Text style={compactStyles.multiplayerCardTitle}>{officialCompleted.length} of {bootstrap.challenges.length} official Side Quest Coats of Arms unlocked.</Text>
+        <Text style={compactStyles.multiplayerCardTitle}>{signedIn ? officialCompleted.length : earnedIds.size} of {bootstrap.challenges.length} official Side Quest Coats of Arms unlocked{signedIn ? "." : " locally."}</Text>
         <Text style={styles.microcopy}>Locked official Coats of Arms are previews. Custom Solo Side Quest and community Multiplayer rewards appear above when earned.</Text>
       </View>
       <View style={compactStyles.coatGrid}>
@@ -7190,7 +7210,7 @@ function ActiveScreen({
 }) {
   switch (activeTab) {
     case "home":
-      return <TodayDashboard bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} onSelectChallenge={onSelectChallenge} onRefreshActiveProof={onRefreshActiveProof} homeProofRefreshFeedback={homeProofRefreshFeedback} onAccountUpdated={onAccountUpdated} />;
+      return <TodayDashboard bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} onSelectChallenge={onSelectChallenge} onOpenChallengeDetail={onOpenChallengeDetail} onRefreshActiveProof={onRefreshActiveProof} homeProofRefreshFeedback={homeProofRefreshFeedback} onAccountUpdated={onAccountUpdated} />;
     case "sideQuests":
       return <QuestBoardDashboard bootstrap={bootstrap} selectedChallenge={selectedChallenge} pendingSideQuestDetailId={pendingSideQuestDetailId} pendingCompletedDetailId={pendingCompletedDetailId} pendingSideQuestCatalogIntent={pendingSideQuestCatalogIntent} onConsumePendingQuestOpen={onConsumePendingQuestOpen} account={account} authBridge={authBridge} onSelectChallenge={onSelectChallenge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} onOpenChallengeDetail={onOpenChallengeDetail} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} />;
     case "multiplayerSideQuests":
@@ -9177,7 +9197,20 @@ function MobileRatingPill({ value, compact = false, plus = true }: { value: numb
   );
 }
 
-function SelectedQuestDetailCard({
+function SelectedQuestDetailCard(props: {
+  challenge: MobileChallenge;
+  account: MobileAccountResponse | null;
+  authBridge: MobileAuthBridge;
+  onSelectTab: (tab: AppTab) => void;
+  onAccountUpdated: AccountUpdatedCallback;
+}) {
+  // Keep local guest progress out of Clerk identity and the account write lane.
+  return isAuthenticatedAccount(props.account)
+    ? <AccountQuestDetailCard {...props} />
+    : <GuestOfficialSoloCard key={props.challenge.id} challenge={props.challenge} />;
+}
+
+function AccountQuestDetailCard({
   challenge,
   account,
   authBridge,
