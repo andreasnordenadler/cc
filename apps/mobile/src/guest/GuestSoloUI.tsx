@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/alt-text -- React Native Image uses accessibilityLabel. */
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { buildMobileUrl, fetchMobileResponseWithTimeout, readMobileJson } from "../api/sqc";
@@ -66,8 +66,15 @@ export function GuestOfficialSoloCard({ challenge }: { challenge: MobileChalleng
   const [game, setGame] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const mount = useRef(false);
+  useLayoutEffect(() => {
+    mount.current = true;
+    return () => { mount.current = false; };
+  }, []);
   async function action(kind: "start" | "check" | "submit" | "deactivate" | "reset") {
-    if (busy) return;
+    // A native Alert callback can outlive the guest presentation after sign-in.
+    // Do not admit a new local mutation from a card that is no longer mounted.
+    if (!mount.current || busy) return;
     setBusy(true); setFailure(null);
     try {
       if (kind === "start") await store.start(challenge.id, provider, username);

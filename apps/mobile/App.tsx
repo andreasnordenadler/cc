@@ -67,6 +67,7 @@ import { getPasswordAuthFieldSemantics } from "./src/accessibility/passwordAuthF
 import { createLiveProgrammaticScrollPreference, createReducedMotionPreferenceController, shouldAnimateRefreshIcon } from "./src/accessibility/reducedMotionPreference";
 import { OFFLINE_MOBILE_BOOTSTRAP } from "./src/data/offlineBootstrap";
 import { GuestSoloProvider, GuestSoloSummary, GuestOfficialSoloCard, useGuestSolo } from "./src/guest/GuestSoloUI";
+import { resolveMobileSoloMode } from "./src/guest/soloPresentationMode";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
 import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
@@ -1866,6 +1867,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
               catalogMode={shell.catalogMode}
               selectedChallenge={selectedChallenge}
               account={displayAccount}
+              soloAccount={shell.account}
               authBridge={authBridge}
               onSelectChallenge={selectChallenge}
               pendingSideQuestDetailId={shell.pendingSideQuestDetailId}
@@ -2121,7 +2123,8 @@ function TodayDashboard({
   homeProofRefreshFeedback: MobileHomeProofRefreshFeedback | null;
   onAccountUpdated: AccountUpdatedCallback;
 }) {
-  const signedIn = isAuthenticatedAccount(account) ? account : null;
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const latestReceipt = signedIn?.latestReceipt;
   const latestGameNotice = buildLatestGameNotice(signedIn?.latestGameVisibility);
   const activeOfficialChallenge = signedIn?.activeQuest?.id ? bootstrap.challenges.find((challenge) => challenge.id === signedIn.activeQuest?.id) ?? null : null;
@@ -2336,8 +2339,10 @@ function TodayDashboard({
           <Image source={SQC_COAT_OF_ARMS_ASSET} style={compactStyles.freshGuestCoat} resizeMode="contain" />
         </View>
         <View style={compactStyles.freshPanelCentered}>
-          <Text accessibilityRole="header" style={[compactStyles.freshSectionTitle, compactStyles.centerText]}>Start a Solo adventure.</Text>
-          <GuestSoloSummary bootstrap={bootstrap} onOpen={onOpenChallengeDetail} />
+          {soloMode === "guest" ? <>
+            <Text accessibilityRole="header" style={[compactStyles.freshSectionTitle, compactStyles.centerText]}>Start a Solo adventure.</Text>
+            <GuestSoloSummary bootstrap={bootstrap} onOpen={onOpenChallengeDetail} />
+          </> : <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={onAccountUpdated} onOpenAccount={() => onSelectTab("account")} />}
           <View style={compactStyles.guestBrowseActions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Browse Solo Side Quests" style={compactStyles.secondaryAction} onPress={() => onSelectTab("sideQuests")}>
               <Text style={compactStyles.secondaryActionText}>Choose a Solo Side Quest</Text>
@@ -2346,9 +2351,9 @@ function TodayDashboard({
               <Text style={compactStyles.secondaryActionText}>Browse Multiplayer Side Quests</Text>
             </Pressable>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Sign in" style={[compactStyles.primaryAction, compactStyles.primaryActionCentered]} onPress={handleSignIn}>
+          {soloMode === "guest" ? <Pressable accessibilityRole="button" accessibilityLabel="Sign in" style={[compactStyles.primaryAction, compactStyles.primaryActionCentered]} onPress={handleSignIn}>
             <Text style={compactStyles.primaryActionText}>Choose sign-in method</Text>
-          </Pressable>
+          </Pressable> : null}
         </View>
       </View>
     );
@@ -5076,10 +5081,11 @@ function QuestBoardDashboard({
   const [completedDetailId, setCompletedDetailId] = useState<string | null>(null);
   const completedQuestCloseButtonRef = useRef<View>(null);
   const customBuilderCloseButtonRef = useRef<View>(null);
-  const signedIn = isAuthenticatedAccount(account) ? account : null;
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const guest = useGuestSolo();
-  const completedIds = new Set(signedIn?.progress.completedChallengeIds ?? Object.keys(guest.state.completed));
-  const activeId = signedIn ? signedIn.activeQuest && !signedIn.activeQuest.completed ? signedIn.activeQuest.id : null : guest.state.active?.challengeId ?? null;
+  const completedIds = new Set(signedIn?.progress.completedChallengeIds ?? (soloMode === "guest" ? Object.keys(guest.state.completed) : []));
+  const activeId = signedIn ? signedIn.activeQuest && !signedIn.activeQuest.completed ? signedIn.activeQuest.id : null : soloMode === "guest" ? guest.state.active?.challengeId ?? null : null;
   const activeOfficialChallenge = signedIn?.activeQuest?.id ? bootstrap.challenges.find((challenge) => challenge.id === signedIn.activeQuest?.id) ?? null : null;
   const activeCustomQuest = signedIn?.activeQuest?.id ? [...(signedIn.customSideQuests ?? []), ...(signedIn.communitySideQuests ?? [])].find((quest) => quest.id === signedIn.activeQuest?.id) ?? null : null;
   const activeChallenge = activeOfficialChallenge ?? (signedIn?.activeQuest ? buildCustomActiveChallenge(signedIn.activeQuest, activeCustomQuest) : null);
@@ -5651,6 +5657,7 @@ function QuestBoardDashboard({
         <Image source={SQC_GENERIC_COAT_GLOW_ASSET} style={compactStyles.sideQuestListEmblemGlow} resizeMode="contain" />
         <Image source={SQC_COAT_OF_ARMS_ASSET} style={compactStyles.sideQuestListEmblem} resizeMode="contain" />
       </View>
+      {soloMode === "pending-auth" || soloMode === "account-unavailable" ? <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={onAccountUpdated} onOpenAccount={() => onSelectTab("account")} /> : null}
       <View style={compactStyles.sideQuestBrandTabs} accessibilityRole="radiogroup" accessibilityLabel="Solo Side Quest catalogs">
         <Pressable
           accessibilityRole="radio"
@@ -6369,8 +6376,9 @@ function QuestBoardDashboard({
   );
 }
 
-function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenCompletedQuestDetail, onClose }: { bootstrap: MobileBootstrap; account: MobileAccountResponse | null; onOpenChallengeDetail: (challengeId: string) => void; onOpenCompletedQuestDetail: (challengeId: string) => void; onClose: () => void }) {
-  const signedIn = isAuthenticatedAccount(account) ? account : null;
+function CoatBoardDashboard({ bootstrap, account, authBridge, onOpenChallengeDetail, onOpenCompletedQuestDetail, onClose, onAccountUpdated, onSelectTab }: { bootstrap: MobileBootstrap; account: MobileAccountResponse | null; authBridge: MobileAuthBridge; onOpenChallengeDetail: (challengeId: string) => void; onOpenCompletedQuestDetail: (challengeId: string) => void; onClose: () => void; onAccountUpdated: AccountUpdatedCallback; onSelectTab: (tab: AppTab) => void }) {
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const guest = useGuestSolo();
   const officialChallengeById = new Map(bootstrap.challenges.map((challenge) => [challenge.id, challenge]));
   const completedQuests = signedIn?.completedQuests ?? [];
@@ -6379,11 +6387,15 @@ function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenC
   const communityMultiplayerTrophies = multiplayerTrophies.filter((trophy) => trophy.source !== "official");
   const officialCompleted = completedQuests.filter((quest) => officialChallengeById.has(quest.id));
   const customCompleted = completedQuests.filter((quest) => !officialChallengeById.has(quest.id));
-  const earnedIds = new Set(signedIn ? completedQuests.map((quest) => quest.id) : Object.keys(guest.state.completed));
+  const earnedIds = new Set(signedIn ? completedQuests.map((quest) => quest.id) : soloMode === "guest" ? Object.keys(guest.state.completed) : []);
   const unlockedCount = completedQuests.length + multiplayerTrophies.length;
   const unlockedSummary = signedIn
     ? `${unlockedCount} unlocked: ${officialCompleted.length} Official Solo Side Quest${officialCompleted.length === 1 ? "" : "s"} · ${officialMultiplayerTrophies.length} Official Multiplayer Side Quest${officialMultiplayerTrophies.length === 1 ? "" : "s"} · ${customCompleted.length + communityMultiplayerTrophies.length} community/custom reward${customCompleted.length + communityMultiplayerTrophies.length === 1 ? "" : "s"}`
     : `${earnedIds.size} local Coats of Arms on this device. Separate from account rewards; no automatic cloud transfer.`;
+
+  if (soloMode === "pending-auth" || soloMode === "account-unavailable") {
+    return <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={onAccountUpdated} onOpenAccount={() => onSelectTab("account")} />;
+  }
 
   return (
     <View style={compactStyles.stack}>
@@ -7165,6 +7177,7 @@ function ActiveScreen({
   catalogMode,
   selectedChallenge,
   account,
+  soloAccount,
   authBridge,
   onSelectChallenge,
   pendingSideQuestDetailId,
@@ -7189,6 +7202,7 @@ function ActiveScreen({
   catalogMode: "live" | "offline";
   selectedChallenge: MobileChallenge;
   account: MobileAccountResponse | null;
+  soloAccount: MobileAccountResponse | null;
   authBridge: MobileAuthBridge;
   onSelectChallenge: (challengeId: string, nextTab?: AppTab) => void;
   pendingSideQuestDetailId: string | null;
@@ -7210,15 +7224,15 @@ function ActiveScreen({
 }) {
   switch (activeTab) {
     case "home":
-      return <TodayDashboard bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} onSelectChallenge={onSelectChallenge} onOpenChallengeDetail={onOpenChallengeDetail} onRefreshActiveProof={onRefreshActiveProof} homeProofRefreshFeedback={homeProofRefreshFeedback} onAccountUpdated={onAccountUpdated} />;
+      return <TodayDashboard bootstrap={bootstrap} account={soloAccount} authBridge={authBridge} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} onSelectChallenge={onSelectChallenge} onOpenChallengeDetail={onOpenChallengeDetail} onRefreshActiveProof={onRefreshActiveProof} homeProofRefreshFeedback={homeProofRefreshFeedback} onAccountUpdated={onAccountUpdated} />;
     case "sideQuests":
-      return <QuestBoardDashboard bootstrap={bootstrap} selectedChallenge={selectedChallenge} pendingSideQuestDetailId={pendingSideQuestDetailId} pendingCompletedDetailId={pendingCompletedDetailId} pendingSideQuestCatalogIntent={pendingSideQuestCatalogIntent} onConsumePendingQuestOpen={onConsumePendingQuestOpen} account={account} authBridge={authBridge} onSelectChallenge={onSelectChallenge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} onOpenChallengeDetail={onOpenChallengeDetail} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} />;
+      return <QuestBoardDashboard bootstrap={bootstrap} selectedChallenge={selectedChallenge} pendingSideQuestDetailId={pendingSideQuestDetailId} pendingCompletedDetailId={pendingCompletedDetailId} pendingSideQuestCatalogIntent={pendingSideQuestCatalogIntent} onConsumePendingQuestOpen={onConsumePendingQuestOpen} account={soloAccount} authBridge={authBridge} onSelectChallenge={onSelectChallenge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} onOpenChallengeDetail={onOpenChallengeDetail} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} />;
     case "multiplayerSideQuests":
       return <MultiplayerSideQuestsScreen bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} pendingCreateOpenToken={pendingMultiplayerCreateOpenToken} pendingCreateQuestId={pendingMultiplayerCreateQuestId} onConsumePendingCreateOpen={onConsumePendingMultiplayerCreate} onAccountUpdated={onAccountUpdated} />;
     case "officialLeaderboards":
       return <OfficialMultiplayerLeaderboardsScreen bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} />;
     case "coatOfArms":
-      return <CoatBoardDashboard bootstrap={bootstrap} account={account} onOpenChallengeDetail={onOpenChallengeDetail} onOpenCompletedQuestDetail={onOpenCompletedQuestDetail} onClose={() => onSelectTab("home")} />;
+      return <CoatBoardDashboard bootstrap={bootstrap} account={soloAccount} authBridge={authBridge} onOpenChallengeDetail={onOpenChallengeDetail} onOpenCompletedQuestDetail={onOpenCompletedQuestDetail} onClose={() => onSelectTab("home")} onAccountUpdated={onAccountUpdated} onSelectTab={onSelectTab} />;
     case "account":
       return <AccountTrackerDashboard bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onSelectChallenge={onSelectChallenge} onOpenChallengeDetail={onOpenChallengeDetail} onOpenCompletedQuestDetail={onOpenCompletedQuestDetail} onAccountUpdated={onAccountUpdated} onScrollToY={onScrollToY} />;
   }
@@ -7244,7 +7258,8 @@ function SideQuestsScreen({
   onAccountUpdated: AccountUpdatedCallback;
   onOpenChallengeDetail: (challengeId: string) => void;
 }) {
-  const signedInAccount = isAuthenticatedAccount(account) ? account : null;
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedInAccount = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const completedIds = new Set(signedInAccount ? signedInAccount.completedQuests.map((quest) => quest.id) : []);
   const activeQuestId = signedInAccount?.activeQuest && !signedInAccount.activeQuest.completed ? signedInAccount.activeQuest.id : null;
   const availableCount = bootstrap.challenges.length;
@@ -9205,9 +9220,29 @@ function SelectedQuestDetailCard(props: {
   onAccountUpdated: AccountUpdatedCallback;
 }) {
   // Keep local guest progress out of Clerk identity and the account write lane.
-  return isAuthenticatedAccount(props.account)
-    ? <AccountQuestDetailCard {...props} />
-    : <GuestOfficialSoloCard key={props.challenge.id} challenge={props.challenge} />;
+  const soloMode = resolveMobileSoloMode({ ...props.authBridge, accountAuthenticated: isAuthenticatedAccount(props.account) });
+  if (soloMode === "account") return <AccountQuestDetailCard {...props} />;
+  if (soloMode === "guest") return <GuestOfficialSoloCard key={props.challenge.id} challenge={props.challenge} />;
+  return <View style={compactStyles.stack}>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>{props.challenge.title}</Text>
+    <Text style={styles.sectionBody}>{props.challenge.objective}</Text>
+    <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={props.onAccountUpdated} onOpenAccount={() => props.onSelectTab("account")} />
+  </View>;
+}
+
+function SoloAccountPendingPanel({ authPending, onRetry, onOpenAccount }: { authPending: boolean; onRetry: AccountUpdatedCallback; onOpenAccount: () => void }) {
+  return <View style={compactStyles.heroPanel} accessibilityLiveRegion="polite">
+    <Text accessibilityRole="header" style={compactStyles.heroTitle}>{authPending ? "Checking sign-in status…" : "Account details are unavailable."}</Text>
+    <Text style={compactStyles.heroCopy}>{authPending ? "Wait for sign-in status before starting or viewing Solo progress." : "You are still signed in. Retry loading your account details or open Account for account controls. Your local Solo progress remains separate."}</Text>
+    {!authPending ? <>
+      <Pressable accessibilityRole="button" accessibilityLabel="Retry account details" style={styles.secondaryButtonWide} onPress={() => void onRetry()}>
+        <Text style={styles.secondaryButtonText}>Retry account details</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open account controls" style={styles.secondaryButtonWide} onPress={onOpenAccount}>
+        <Text style={styles.secondaryButtonText}>Open account</Text>
+      </Pressable>
+    </> : null}
+  </View>;
 }
 
 function AccountQuestDetailCard({
