@@ -10586,7 +10586,7 @@ function ChessUsernameEditor({
 }: {
   account: MobileAccountState;
   authBridge: MobileAuthBridge;
-  onSaved: () => void;
+  onSaved: AccountUpdatedCallback;
   focusRequest?: { provider: ChessAccountProvider; token: number } | null;
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
@@ -10598,13 +10598,23 @@ function ChessUsernameEditor({
   const { message, error, setMessage, setError } = useAccessibleActionFeedback();
   const lichessInputRef = useRef<TextInput>(null);
   const chessComInputRef = useRef<TextInput>(null);
+  const savedFields = useRef({ runnerDisplayName, runnerBio, lichessUsername, chessComUsername });
 
   useEffect(() => {
-    setRunnerDisplayName(account.profile.displayName ?? "");
-    setRunnerBio(account.profile.bio ?? "");
-    setLichessUsername(account.chessAccounts.lichessUsername ?? "");
-    setChessComUsername(account.chessAccounts.chessComUsername ?? "");
-  }, [account.chessAccounts.chessComUsername, account.chessAccounts.lichessUsername, account.profile.bio, account.profile.displayName]);
+    // A refresh may finish while another edit is already in progress.
+    const previous = savedFields.current;
+    const next = {
+      runnerDisplayName: account.profile.displayName ?? "",
+      runnerBio: account.profile.bio ?? "",
+      lichessUsername: account.chessAccounts.lichessUsername ?? "",
+      chessComUsername: account.chessAccounts.chessComUsername ?? "",
+    };
+    setRunnerDisplayName((current) => current === previous.runnerDisplayName ? next.runnerDisplayName : current);
+    setRunnerBio((current) => current === previous.runnerBio ? next.runnerBio : current);
+    setLichessUsername((current) => current === previous.lichessUsername ? next.lichessUsername : current);
+    setChessComUsername((current) => current === previous.chessComUsername ? next.chessComUsername : current);
+    savedFields.current = next;
+  }, [account]);
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -10626,8 +10636,12 @@ function ChessUsernameEditor({
     try {
       const sessionToken = authBridge.isSignedIn ? await authBridge.getSessionToken() : null;
       const result = await updateMobileChessUsernames({ sessionToken, runnerDisplayName, runnerBio, lichessUsername, chessComUsername });
+      if (result.ok === true) {
+        // Only the acknowledged submission is saved; typing during the request is still a draft.
+        savedFields.current = { runnerDisplayName, runnerBio, lichessUsername, chessComUsername };
+      }
       setMessage(result.message || "Profile saved.");
-      onSaved();
+      await onSaved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save chess usernames.");
     } finally {
