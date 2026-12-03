@@ -48,6 +48,7 @@ import { completeMultiplayerCreateTransition, consumeMultiplayerCreateIntent, in
 import { findSignedOutPublicMultiplayerQuest, getSignedOutPublicMultiplayerCatalog } from "./src/multiplayer/publicCatalog";
 import { finalizeMobileAccountDeletion } from "./src/account/finalizeMobileAccountDeletion";
 import { createMobileSessionGuard, loadMobileAccount } from "./src/account/loadMobileAccount";
+import { createMobileAccountStartupCoordinator } from "./src/account/mobileAccountStartup";
 import { clerkPublishableKey, clerkTokenCache, isClerkMobileAuthConfigured } from "./src/auth/clerk";
 import { shouldExposeAppleSignIn } from "./src/auth/appleSignInReadiness";
 import { completeAppleSignIn } from "./src/auth/completeAppleSignIn";
@@ -1595,6 +1596,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     catalogNotice: null,
   });
   const [homeProofRefreshCoordinator] = useState(createMobileHomeProofRefreshCoordinator);
+  const [startupAccountLoad] = useState(createMobileAccountStartupCoordinator<MobileAccountResponse>);
 
   useEffect(() => createReducedMotionPreferenceController({
     getInitialValue: () => AccessibilityInfo.isReduceMotionEnabled(),
@@ -1640,17 +1642,24 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     }
   }, []);
 
-  const loadAccount = useCallback(() => loadMobileAccount({
+  const applyAccount = useCallback((account: MobileAccountResponse) => {
+    if (isAuthenticatedAccount(account)) startupAccountLoad.stop();
+    setShell((current) => ({ ...current, account }));
+  }, [startupAccountLoad]);
+
+  const loadScopedAccount = useCallback((isCurrent = authBridge.isSessionCurrent) => loadMobileAccount({
     isLoaded: authBridge.isLoaded,
     isSignedIn: authBridge.isSignedIn,
-    isCurrent: authBridge.isSessionCurrent,
+    isCurrent,
     getSessionToken: authBridge.getSessionToken,
     fetchAccount: fetchMobileAccountState,
-    applyAccount: (account) => setShell((current) => ({ ...current, account })),
+    applyAccount,
     applyFallback: () => setShell((current) => ({ ...current, account: MOBILE_ACCOUNT_FALLBACK })),
     applySignedInFallback: () => setShell((current) => ({ ...current, account: current.account ?? MOBILE_ACCOUNT_FALLBACK })),
     fallbackAccount: MOBILE_ACCOUNT_FALLBACK,
-  }), [authBridge.getSessionToken, authBridge.isLoaded, authBridge.isSignedIn, authBridge.isSessionCurrent]);
+  }), [applyAccount, authBridge.getSessionToken, authBridge.isLoaded, authBridge.isSignedIn, authBridge.isSessionCurrent]);
+
+  const loadAccount = useCallback(() => loadScopedAccount(), [loadScopedAccount]);
 
   const syncAccountForProofRefresh = useCallback(async (): Promise<MobileHomeProofRefreshSnapshot> => {
     if (!authBridge.isLoaded || !authBridge.isSignedIn) {
@@ -1664,7 +1673,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     }
     if (!isAuthenticatedAccount(account)) throw new Error("The signed-in account could not be synced.");
 
-    setShell((current) => ({ ...current, account }));
+    applyAccount(account);
     return {
       activeQuestId: account.activeQuest?.id ?? null,
       activeQuestCompleted: Boolean(account.activeQuest?.completed),
@@ -1675,7 +1684,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
       } : null,
       feedback: getCheckActionMessage(account.latestReceipt),
     };
-  }, [authBridge]);
+  }, [applyAccount, authBridge]);
 
   const refreshActiveHomeProof = useCallback((challengeId: string) => homeProofRefreshCoordinator.refresh({
     challengeId,
@@ -1724,19 +1733,12 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     return () => clearTimeout(bootstrapTimer);
   }, [loadBootstrap]);
 
-  useEffect(() => {
-    const accountTimer = setTimeout(() => void loadAccount(), 0);
-    return () => clearTimeout(accountTimer);
-  }, [loadAccount]);
-
-  useEffect(() => {
-    if (!authBridge.isLoaded || !authBridge.isSignedIn || isAuthenticatedAccount(shell.account)) {
-      return;
-    }
-
-    const retryTimers = [400, 1100, 2500, 4500].map((delay) => setTimeout(() => void loadAccount(), delay));
-    return () => retryTimers.forEach(clearTimeout);
-  }, [authBridge.isLoaded, authBridge.isSignedIn, loadAccount, shell.account]);
+  useEffect(() => startupAccountLoad.start({
+    loadAccount: loadScopedAccount,
+    isAuthenticated: isAuthenticatedAccount,
+    shouldRetry: authBridge.isLoaded && authBridge.isSignedIn,
+    isSessionCurrent: authBridge.isSessionCurrent,
+  }), [authBridge.isLoaded, authBridge.isSignedIn, authBridge.isSessionCurrent, loadScopedAccount, startupAccountLoad]);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;

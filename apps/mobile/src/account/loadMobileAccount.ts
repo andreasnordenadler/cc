@@ -50,6 +50,7 @@ export async function loadMobileAccount<Account>({
 
   try {
     const sessionToken = isSignedIn ? await getSessionToken() : null;
+    if (!isCurrent()) return fallbackAccount;
     const account = await fetchAccount(sessionToken);
     if (!isCurrent()) return fallbackAccount;
     applyAccount(account);
