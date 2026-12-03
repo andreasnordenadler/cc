@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/alt-text, @typescript-eslint/no-unused-vars, @typescript-eslint/no-require-imports */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ClerkProvider, useAuth, useClerk, useSSO, useSignIn, useSignUp, useUser } from "@clerk/clerk-expo";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
@@ -60,6 +60,7 @@ import { completeMobilePasswordReset, prepareMobilePasswordReset, verifyMobilePa
 import { continueMobilePasswordSignInSecondFactor, startMobilePasswordSignIn } from "./src/auth/mobilePasswordSignIn";
 import { getAppRowInteraction } from "./src/accessibility/appRowInteraction";
 import { getMobileActionFeedbackAnnouncement } from "./src/accessibility/actionFeedbackAnnouncement";
+import { createModalProofFeedbackSession } from "./src/accessibility/modalProofFeedbackSession";
 import { getCustomConditionMutationFeedback, getCustomConditionSaveFeedback, getNextCustomConditionFeedbackRevision } from "./src/accessibility/customConditionMutationFeedback";
 import { createDateTimePickerModalSessionController, handleNativeDateTimePickerChange } from "./src/accessibility/dateTimePickerModalSession";
 import { createModalAccessibilityController } from "./src/accessibility/modalAccessibility";
@@ -70,7 +71,7 @@ import { GuestSoloProvider, GuestSoloSummary, GuestOfficialSoloCard, useGuestSol
 import { resolveMobileSoloMode } from "./src/guest/soloPresentationMode";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
-import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
+import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
 import { buildLatestGameNotice } from "./src/home/latestGameNotice";
 import { describeMobileBoard, describeMobileBoardSquare } from "./src/proof/mobileBoardAccessibility";
 import { shouldUseDevTrackerPreview } from "./src/preview/devTrackerPreview";
@@ -2271,16 +2272,21 @@ function TodayDashboard({
     if (!signedIn?.activeQuest?.id || signedIn.activeQuest.completed) return;
     if (!authBridge.isSignedIn) {
       onAccountUpdated();
-      setActionState({ busy: false, message: "Updated account state.", error: null });
-      return;
+      const feedback = { busy: false, message: "Updated account state.", error: null };
+      setActionState(feedback);
+      return feedback;
     }
 
     setActionState({ busy: true, message: null, error: null });
     try {
       const result = await onRefreshActiveProof(signedIn.activeQuest.id);
-      setActionState(toMobileHomeProofRefreshActionState(result));
+      const feedback = toMobileHomeProofRefreshActionState(result);
+      setActionState(feedback);
+      return feedback;
     } catch (caught) {
-      setActionState({ busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." });
+      const feedback = { busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." };
+      setActionState(feedback);
+      return feedback;
     }
   }
 
@@ -3389,7 +3395,7 @@ function CurrentSideQuestDetailModal({
   likeSummary,
   likeBusy = false,
   onToggleLike,
-  onClose,
+  onClose: closeDetail,
   onRunCheck,
   onViewProof,
   onSwitchQuest,
@@ -3413,7 +3419,7 @@ function CurrentSideQuestDetailModal({
   likeBusy?: boolean;
   onToggleLike?: () => void;
   onClose: () => void;
-  onRunCheck: () => Promise<void>;
+  onRunCheck: () => Promise<MobileHomeProofRefreshActionState | undefined>;
   onViewProof: () => void;
   onSwitchQuest: () => void;
   onSelectTab: (tab: AppTab) => void;
@@ -3424,7 +3430,35 @@ function CurrentSideQuestDetailModal({
   const closeButtonRef = useRef<View>(null);
   const activeCoatLightboxCloseRef = useRef<View>(null);
   const activeQuest = signedIn.activeQuest;
+  const proofFeedbackSession = useMemo(createModalProofFeedbackSession, []);
+  useLayoutEffect(() => {
+    if (visible && activeQuest?.id) proofFeedbackSession.open();
+    return () => proofFeedbackSession.close();
+  }, [visible, activeQuest?.id, proofFeedbackSession]);
   if (!activeQuest) return null;
+
+  function onClose() {
+    proofFeedbackSession.close();
+    closeDetail();
+  }
+
+  function leaveDetail(action: () => void) {
+    proofFeedbackSession.close();
+    action();
+  }
+
+  async function checkCurrentProof() {
+    if (actionState.busy) return;
+    const token = proofFeedbackSession.begin();
+    if (!token) return;
+    let feedback: MobileHomeProofRefreshActionState | undefined;
+    try {
+      feedback = await onRunCheck();
+    } finally {
+      const announcement = proofFeedbackSession.complete(token, Platform.OS, feedback);
+      if (announcement) AccessibilityInfo.announceForAccessibilityWithOptions(announcement.message, announcement.options);
+    }
+  }
 
   function focusCloseButton() {
     const nodeHandle = findNodeHandle(closeButtonRef.current);
@@ -3455,11 +3489,11 @@ function CurrentSideQuestDetailModal({
             <MaterialCommunityIcons name="close" size={23} color={colors.paper} />
           </Pressable>
         </View>
-        <GlobalHamburgerMenu activeTab="home" account={signedIn} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenCustomSideQuests={() => onSelectTab("sideQuests")} onOpenSupport={onOpenSupport} />
+        <GlobalHamburgerMenu activeTab="home" account={signedIn} onSelectTab={(tab) => leaveDetail(() => onSelectTab(tab))} onOpenMultiplayerCreate={() => leaveDetail(onOpenMultiplayerCreate)} onOpenCustomSideQuests={() => leaveDetail(() => onSelectTab("sideQuests"))} onOpenSupport={() => leaveDetail(onOpenSupport)} />
         <ScrollHintedScrollView
           contentContainerStyle={[compactStyles.detailContent, compactStyles.detailContentWithBottomSafe]}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={actionState.busy} tintColor={colors.gold} onRefresh={() => void onRunCheck()} />}
+          refreshControl={<RefreshControl refreshing={actionState.busy} tintColor={colors.gold} onRefresh={() => void checkCurrentProof()} />}
         >
           <View style={compactStyles.detailHero}>
             <Pressable accessibilityRole="imagebutton" accessibilityLabel="Enlarge Coat of Arms" style={compactStyles.detailCoatFrame} onPress={() => setCoatExpanded(true)}>
@@ -3537,7 +3571,7 @@ function CurrentSideQuestDetailModal({
             </View>
           ) : (
             <View style={compactStyles.detailActionStack}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Check my latest game" accessibilityState={{ disabled: actionState.busy }} style={[compactStyles.detailPrimaryButton, actionState.busy && compactStyles.detailPrimaryButtonDisabled]} disabled={actionState.busy} onPress={() => void onRunCheck()}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Check my latest game" accessibilityState={{ disabled: actionState.busy }} style={[compactStyles.detailPrimaryButton, actionState.busy && compactStyles.detailPrimaryButtonDisabled]} disabled={actionState.busy} onPress={() => void checkCurrentProof()}>
                 <Text style={compactStyles.detailPrimaryButtonText}>{actionState.busy ? "Checking…" : "Check my latest game"}</Text>
               </Pressable>
               <View style={compactStyles.detailInlineRefresh}>
@@ -3549,13 +3583,13 @@ function CurrentSideQuestDetailModal({
           {actionState.message ? (
             <View style={compactStyles.detailPanelStrong} accessibilityLabel="Latest proof check result">
               <Text style={compactStyles.detailPanelTitle}>{completed ? "Proof check passed" : latestCheckFailed ? "No completion yet" : "No qualifying game yet"}</Text>
-              <Text style={latestCheckFailed ? compactStyles.inlineError : compactStyles.detailPanelCopy}>{actionState.message}</Text>
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={latestCheckFailed ? compactStyles.inlineError : compactStyles.detailPanelCopy}>{actionState.message}</Text>
               {!completed ? <Text style={compactStyles.detailPanelCopy}>Next step: play a new public game on your connected chess account, then tap Check my latest game again.</Text> : null}
             </View>
           ) : null}
-          {actionState.error ? <Text style={compactStyles.inlineError}>{actionState.error}</Text> : null}
+          {actionState.error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={compactStyles.inlineError}>{actionState.error}</Text> : null}
 
-          <Pressable accessibilityRole="button" style={compactStyles.detailQuietButton} onPress={onSwitchQuest}>
+          <Pressable accessibilityRole="button" style={compactStyles.detailQuietButton} onPress={() => leaveDetail(onSwitchQuest)}>
             <Text style={compactStyles.detailQuietButtonText}>Switch Side Quest</Text>
           </Pressable>
 
@@ -5548,8 +5582,9 @@ function QuestBoardDashboard({
     if (!signedIn?.activeQuest?.id || signedIn.activeQuest.completed) return;
     if (!authBridge.isSignedIn) {
       await Promise.resolve(onAccountUpdated());
-      setActionState({ busy: false, message: "Updated account state.", error: null });
-      return;
+      const feedback = { busy: false, message: "Updated account state.", error: null };
+      setActionState(feedback);
+      return feedback;
     }
 
     setActionState({ busy: true, message: null, error: null });
@@ -5559,9 +5594,13 @@ function QuestBoardDashboard({
       const nextAccount = await Promise.resolve(onAccountUpdated());
       const coercedAccount = coerceAccountResponse(nextAccount);
       const refreshedReceipt = isAuthenticatedAccount(coercedAccount) ? coercedAccount.latestReceipt : null;
-      setActionState({ busy: false, message: getCheckActionMessage(refreshedReceipt) || result.message, error: null });
+      const feedback = { busy: false, message: getCheckActionMessage(refreshedReceipt) || result.message, error: null };
+      setActionState(feedback);
+      return feedback;
     } catch (caught) {
-      setActionState({ busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." });
+      const feedback = { busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." };
+      setActionState(feedback);
+      return feedback;
     }
   }
 

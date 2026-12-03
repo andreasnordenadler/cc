@@ -307,7 +307,7 @@ test("the Home refresh button shares the retry-safe proof coordinator", async ()
 
   assert.match(source, /onRefreshActiveProof=\{refreshActiveHomeProof\}/);
   assert.match(dashboardSource, /await onRefreshActiveProof\(signedIn\.activeQuest\.id\)/);
-  assert.match(dashboardSource, /setActionState\(toMobileHomeProofRefreshActionState\(result\)\)/);
+  assert.match(dashboardSource, /const feedback = toMobileHomeProofRefreshActionState\(result\);\s*setActionState\(feedback\);\s*return feedback;/);
   assert.doesNotMatch(dashboardSource, /if \(!result\) return/);
   assert.doesNotMatch(dashboardSource, /runMobileQuestAction/);
 });
