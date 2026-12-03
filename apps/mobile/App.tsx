@@ -5532,6 +5532,16 @@ function QuestBoardDashboard({
     setCustomDetailId(null);
   }
 
+  function showCommunityDiscover() {
+    setSideQuestCatalogTab("community");
+    if (communityView === "mine") {
+      // The private library shares this input but its search does not belong to public discovery.
+      setCommunitySearch("");
+      setCommunityCreatorFilter(null);
+    }
+    setCommunityView("discover");
+  }
+
   function openCommunityReport(quest: CustomLibraryQuest) {
     const creatorLine = quest.creatorName ? `Creator: ${quest.creatorName}` : "Creator: unknown";
     setCommunityReportMessage([
@@ -5722,7 +5732,7 @@ function QuestBoardDashboard({
           accessibilityLabel={sideQuestCatalogTab === "official" ? "Switch to Community Side Quests" : "Switch to Official Side Quests"}
           hitSlop={10}
           style={compactStyles.sideQuestBrandTabSwitchButton}
-          onPress={() => setSideQuestCatalogTab((current) => current === "official" ? "community" : "official")}
+          onPress={() => sideQuestCatalogTab === "official" ? showCommunityDiscover() : setSideQuestCatalogTab("official")}
         >
           <MaterialCommunityIcons name="swap-horizontal-bold" size={19} color="rgba(255,247,232,.82)" />
         </Pressable>
@@ -5735,7 +5745,7 @@ function QuestBoardDashboard({
             compactStyles.sideQuestBrandTabCommunity,
             sideQuestCatalogTab === "community" && compactStyles.sideQuestBrandTabCommunityActive,
           ]}
-          onPress={() => setSideQuestCatalogTab("community")}
+          onPress={showCommunityDiscover}
         >
           <Text style={[compactStyles.sideQuestBrandTabText, sideQuestCatalogTab === "community" && compactStyles.sideQuestBrandTabCommunityTextActive]} numberOfLines={2}>Community Side Quests</Text>
         </Pressable>
