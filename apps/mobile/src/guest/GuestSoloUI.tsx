@@ -6,6 +6,7 @@ import { buildMobileUrl, fetchMobileResponseWithTimeout, readMobileJson } from "
 import { OFFICIAL_GUEST_SOLO_IDS } from "./officialSoloIds";
 import type { MobileBootstrap, MobileChallenge } from "../types/sqc";
 import { createGuestChunkStorage, createGuestSoloStore, type GuestReceipt, type GuestRun } from "./guestSolo";
+import { projectGuestSoloCatalogueProgress } from "./guestSoloCatalogueProgress";
 
 type Store = ReturnType<typeof createGuestSoloStore>;
 const Context = createContext<{ store: Store; ready: boolean; error: string | null; retry(): void } | null>(null);
@@ -40,20 +41,22 @@ function Button({ label, onPress, disabled = false }: { label: string; onPress()
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[s.button, disabled && { opacity: 0.45 }]}><Text style={s.buttonText}>{label}</Text></Pressable>;
 }
 export function GuestSoloSummary({ bootstrap, onOpen }: { bootstrap: MobileBootstrap; onOpen(id: string): void }) {
-  const { state, error, retry } = useGuestSolo();
-  const active = bootstrap.challenges.find(c => c.id === state.active?.challengeId);
-  const unlocked = bootstrap.challenges.filter(c => state.completed[c.id]);
+  const { state, ready, error, retry } = useGuestSolo();
+  const { active, activeUnavailable, unlocked, completedCount, unavailableCompletedCount } = projectGuestSoloCatalogueProgress(state, bootstrap.challenges);
   return <View style={s.panel} accessibilityLabel="Local Solo progress">
     <Text accessibilityRole="header" style={s.title}>Solo, no registration required.</Text>
     <Text style={s.copy}>Progress and Coats of Arms stay on this device, separate from signed-in accounts. No automatic cloud transfer. Multiplayer and account sync require sign-in.</Text>
     {error ? <><Text accessibilityRole="alert" style={s.error}>{error}</Text><Button label="Retry local Solo storage" onPress={retry} /></> : null}
-    {active ? <><Text style={s.copy}>Active: {active.title}</Text><Button label={`Continue ${active.title}`} onPress={() => onOpen(active.id)} /></> : <Text style={s.copy}>Choose an Official Solo Side Quest to start.</Text>}
-    <Text accessibilityRole="header" style={s.title}>Local Trophy Cabinet</Text>
-    <Text style={s.copy}>{Object.keys(state.completed).length} local Coats of Arms unlocked</Text>
-    {unlocked.map(challenge => <View key={challenge.id}>
-      {challenge.badgeIdentity.imageUrl ? <Image accessible accessibilityLabel={`${challenge.title} local Coat of Arms`} source={{ uri: new URL(challenge.badgeIdentity.imageUrl, "https://sidequestchess.com").toString() }} style={s.coat} resizeMode="contain" /> : null}
-      <Button label={`View ${challenge.title} local Coat of Arms`} onPress={() => onOpen(challenge.id)} />
-    </View>)}
+    {ready ? <>
+      {active ? <><Text style={s.copy}>Active: {active.title}</Text><Button label={`Continue ${active.title}`} onPress={() => onOpen(active.id)} /></> : activeUnavailable ? <Text style={s.copy}>Your active Solo Side Quest is saved on this device. Its details are not available in the current quest catalogue. Pull down to refresh when connected. Starting another Solo Side Quest replaces this active run.</Text> : <Text style={s.copy}>Choose an Official Solo Side Quest to start.</Text>}
+      <Text accessibilityRole="header" style={s.title}>Local Trophy Cabinet</Text>
+      <Text style={s.copy}>{completedCount} local Coats of Arms unlocked</Text>
+      {unavailableCompletedCount > 0 ? <Text style={s.copy}>{unavailableCompletedCount} of your saved Coats of Arms cannot be displayed in the current quest catalogue. Pull down to refresh when connected. Your progress stays on this device.</Text> : null}
+      {unlocked.map(challenge => <View key={challenge.id}>
+        {challenge.badgeIdentity.imageUrl ? <Image accessible accessibilityLabel={`${challenge.title} local Coat of Arms`} source={{ uri: new URL(challenge.badgeIdentity.imageUrl, "https://sidequestchess.com").toString() }} style={s.coat} resizeMode="contain" /> : null}
+        <Button label={`View ${challenge.title} local Coat of Arms`} onPress={() => onOpen(challenge.id)} />
+      </View>)}
+    </> : !error ? <Text accessibilityLiveRegion="polite" style={s.copy}>Loading local Solo progress…</Text> : null}
   </View>;
 }
 export function GuestOfficialSoloCard({ challenge }: { challenge: MobileChallenge }) {

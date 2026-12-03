@@ -22,7 +22,8 @@ test("guest Home exposes each unlocked local Coat of Arms without account regist
   const guestUI = readFileSync(new URL("../apps/mobile/src/guest/GuestSoloUI.tsx", import.meta.url), "utf8");
   const summary = guestUI.slice(guestUI.indexOf("export function GuestSoloSummary("), guestUI.indexOf("export function GuestOfficialSoloCard("));
   assert.match(summary, /Local Trophy Cabinet/, "Completed guest progress needs a discoverable local collection, not just a count.");
-  assert.match(summary, /state\.completed\[c\.id\]/);
+  assert.match(summary, /projectGuestSoloCatalogueProgress\(state, bootstrap\.challenges\)/);
+  assert.match(summary, /unlocked\.map\(challenge =>/);
   assert.match(summary, /View \$\{challenge\.title\} local Coat of Arms/);
   assert.match(summary, /onOpen\(challenge\.id\)/);
 });

@@ -68,6 +68,7 @@ import { getPasswordAuthFieldSemantics } from "./src/accessibility/passwordAuthF
 import { createLiveProgrammaticScrollPreference, createReducedMotionPreferenceController, shouldAnimateRefreshIcon } from "./src/accessibility/reducedMotionPreference";
 import { OFFLINE_MOBILE_BOOTSTRAP } from "./src/data/offlineBootstrap";
 import { GuestSoloProvider, GuestSoloSummary, GuestOfficialSoloCard, useGuestSolo } from "./src/guest/GuestSoloUI";
+import { projectGuestSoloCatalogueProgress } from "./src/guest/guestSoloCatalogueProgress";
 import { resolveMobileSoloMode } from "./src/guest/soloPresentationMode";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
@@ -6419,6 +6420,7 @@ function CoatBoardDashboard({ bootstrap, account, authBridge, onOpenChallengeDet
   const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
   const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const guest = useGuestSolo();
+  const guestCatalogueProgress = projectGuestSoloCatalogueProgress(guest.state, bootstrap.challenges);
   const officialChallengeById = new Map(bootstrap.challenges.map((challenge) => [challenge.id, challenge]));
   const completedQuests = signedIn?.completedQuests ?? [];
   const multiplayerTrophies = signedIn?.multiplayerTrophies ?? [];
@@ -6526,7 +6528,8 @@ function CoatBoardDashboard({ bootstrap, account, authBridge, onOpenChallengeDet
 
       <View style={compactStyles.multiplayerNativeCard} accessibilityLabel="Official Solo Side Quest collection">
         <Text accessibilityRole="header" style={compactStyles.multiplayerCardEyebrow}>Official Solo Side Quest collection</Text>
-        <Text style={compactStyles.multiplayerCardTitle}>{signedIn ? officialCompleted.length : earnedIds.size} of {bootstrap.challenges.length} official Side Quest Coats of Arms unlocked{signedIn ? "." : " locally."}</Text>
+        <Text style={compactStyles.multiplayerCardTitle}>{signedIn ? officialCompleted.length : guestCatalogueProgress.unlocked.length} of {bootstrap.challenges.length} official Side Quest Coats of Arms unlocked{signedIn ? "." : " locally in this catalogue."}</Text>
+        {!signedIn && guestCatalogueProgress.unavailableCompletedCount > 0 ? <Text style={styles.microcopy}>{guestCatalogueProgress.unavailableCompletedCount} of your saved Coats of Arms cannot be displayed in the current quest catalogue. Pull down to refresh when connected. Your progress stays on this device.</Text> : null}
         <Text style={styles.microcopy}>Locked official Coats of Arms are previews. Custom Solo Side Quest and community Multiplayer rewards appear above when earned.</Text>
       </View>
       <View style={compactStyles.coatGrid}>
