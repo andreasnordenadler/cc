@@ -129,8 +129,9 @@ export function createGuestSoloStore(storage: GuestStorage, challengeIds: readon
         await save({ ...state, completed, active: resettingActive ? null : state.active, receipt: resettingActive ? null : state.receipt });
       });
     },
-    start(challengeId: string, provider: GuestRun["provider"], username: string) {
+    start(challengeId: string, provider: GuestRun["provider"], username: string, expectedActive?: GuestRun | null) {
       return mutate(async () => {
+        if (expectedActive !== undefined && state.active !== expectedActive) throw new Error("The active local Side Quest changed. Reopen this Side Quest before starting.");
         if (!allowed.has(challengeId)) throw new Error("Choose an official Solo Side Quest.");
         const clean = username.trim();
         if (!/^[a-zA-Z0-9_-]{2,30}$/.test(clean)) throw new Error("Add a valid public chess username (not your email or password).");

@@ -74,13 +74,13 @@ export function GuestOfficialSoloCard({ challenge }: { challenge: MobileChalleng
     mount.current = true;
     return () => { mount.current = false; };
   }, []);
-  async function action(kind: "start" | "check" | "submit" | "deactivate" | "reset") {
+  async function action(kind: "start" | "check" | "submit" | "deactivate" | "reset", expectedActive?: GuestRun | null) {
     // A native Alert callback can outlive the guest presentation after sign-in.
     // Do not admit a new local mutation from a card that is no longer mounted.
     if (!mount.current || busy) return;
     setBusy(true); setFailure(null);
     try {
-      if (kind === "start") await store.start(challenge.id, provider, username);
+      if (kind === "start") await store.start(challenge.id, provider, username, expectedActive);
       else if (kind === "deactivate") await store.deactivate(challenge.id);
       else if (kind === "reset") await store.reset(challenge.id);
       else {
@@ -90,6 +90,20 @@ export function GuestOfficialSoloCard({ challenge }: { challenge: MobileChalleng
       }
     } catch (caught) { setFailure(caught instanceof Error ? caught.message : "Local Solo action failed. Try again."); }
     finally { setBusy(false); }
+  }
+  function startLocalQuest() {
+    if (!mount.current || busy || !ready || error) return;
+    const snapshot = store.snapshot();
+    const active = snapshot.active;
+    if (active?.challengeId === challenge.id || snapshot.completed[challenge.id]) return;
+    if (active && !snapshot.completed[active.challengeId]) {
+      Alert.alert("Switch active local Side Quest?", "Starting this Side Quest replaces your current unfinished local run and clears its latest proof result. Your completed Coats of Arms stay on this device.", [
+        { text: "Keep current", style: "cancel" },
+        { text: "Switch Side Quest", style: "destructive", onPress: () => void action("start", active) },
+      ]);
+      return;
+    }
+    void action("start", active);
   }
   function confirm(kind: "deactivate" | "reset") {
     Alert.alert(kind === "reset" ? "Reset local completion?" : "Deactivate local Side Quest?", kind === "reset" ? "This removes only this device's local proof and Coat of Arms. No account progress changes." : "Your local completed Coats of Arms are kept.", [{ text: "Cancel", style: "cancel" }, { text: kind === "reset" ? "Reset" : "Deactivate", style: "destructive", onPress: () => void action(kind) }]);
@@ -113,7 +127,7 @@ export function GuestOfficialSoloCard({ challenge }: { challenge: MobileChalleng
       <Text accessibilityRole="header" style={s.title}>Start on this device</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Local Solo chess provider" style={s.row}>{(["lichess", "chesscom"] as const).map(p => <Pressable key={p} accessibilityRole="radio" accessibilityState={{ checked: provider === p }} accessibilityLabel={p === "lichess" ? "Lichess" : "Chess.com"} onPress={() => setProvider(p)} style={s.button}><Text style={s.buttonText}>{provider === p ? "● " : "○ "}{p === "lichess" ? "Lichess" : "Chess.com"}</Text></Pressable>)}</View>
       <TextInput accessibilityLabel="Public chess username for local Solo" style={s.input} value={username} onChangeText={setUsername} placeholder="Public chess username" placeholderTextColor="#b9afc4" autoCapitalize="none" autoCorrect={false} maxLength={30} />
-      <Button label={busy ? "Starting local Side Quest…" : "Start Solo without an account"} disabled={busy || !ready || Boolean(error)} onPress={() => void action("start")} />
+      <Button label={busy ? "Starting local Side Quest…" : "Start Solo without an account"} disabled={busy || !ready || Boolean(error)} onPress={startLocalQuest} />
     </>}
     {receipt ? <Text accessibilityRole="alert" style={receipt.status === "failed" ? s.error : s.copy}>{receipt.status === "passed" ? "Completed locally" : receipt.status === "failed" ? "Not completed" : "Waiting for eligible proof"}: {receipt.summary}</Text> : null}
     {failure ? <Text accessibilityRole="alert" style={s.error}>{failure}</Text> : null}
