@@ -137,31 +137,43 @@ export default function GroupQuestEditForm({ canMarkOfficial = false, groupQuest
   async function save() {
     setSaving(true);
     setError("");
-    const response = await fetch(getGroupQuestEditEndpoint(groupQuest.id), {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        name,
-        inviteCopy,
-        inviteMode,
-        inviteKey: inviteMode === "private-key" ? inviteKey : undefined,
-        questIds: selectedQuestIds,
-        providerMode,
-        providerLabel: selectedProvider.label,
-        official,
-        officialLabel,
-        startAt: toIsoFromDateTimeLocal(startAt),
-        endAt: toIsoFromDateTimeLocal(endAt),
-        rules,
-      }),
-    });
-    const result = await response.json().catch(() => null) as { href?: string; error?: string } | null;
-    if (!response.ok || !result?.href) {
-      setError(result?.error === "finished" ? "This Multiplayer Side Quest has ended, so final standings and table settings are frozen." : result?.error ?? "Could not update Multiplayer Side Quest.");
+    const unconfirmed = "Could not confirm the save. Your edits are still in this editor. Reconnect if needed, then check the table in another tab before saving again.";
+    try {
+      const response = await fetch(getGroupQuestEditEndpoint(groupQuest.id), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name,
+          inviteCopy,
+          inviteMode,
+          inviteKey: inviteMode === "private-key" ? inviteKey : undefined,
+          questIds: selectedQuestIds,
+          providerMode,
+          providerLabel: selectedProvider.label,
+          official,
+          officialLabel,
+          startAt: toIsoFromDateTimeLocal(startAt),
+          endAt: toIsoFromDateTimeLocal(endAt),
+          rules,
+        }),
+      });
+      const result = await response.json().catch(() => null) as { ok?: unknown; href?: unknown; error?: unknown } | null;
+      if (!response.ok) {
+        const refusal = typeof result?.error === "string" && result.error.trim() ? result.error : null;
+        setError(refusal === "finished" ? "This Multiplayer Side Quest has ended, so final standings and table settings are frozen." : refusal ?? unconfirmed);
+        setSaving(false);
+        return;
+      }
+      if (result?.ok !== true || typeof result.href !== "string" || !result.href.trim()) {
+        setError(unconfirmed);
+        setSaving(false);
+        return;
+      }
+      window.location.href = result.href;
+    } catch {
+      setError(unconfirmed);
       setSaving(false);
-      return;
     }
-    window.location.href = result.href;
   }
 
   return (
