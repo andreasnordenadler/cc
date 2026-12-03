@@ -125,7 +125,8 @@ export function createGuestSoloStore(storage: GuestStorage, challengeIds: readon
       return mutate(async () => {
         const completed = { ...state.completed };
         delete completed[challengeId];
-        await save({ ...state, completed, active: state.active?.challengeId === challengeId ? null : state.active, receipt: null });
+        const resettingActive = state.active?.challengeId === challengeId;
+        await save({ ...state, completed, active: resettingActive ? null : state.active, receipt: resettingActive ? null : state.receipt });
       });
     },
     start(challengeId: string, provider: GuestRun["provider"], username: string) {

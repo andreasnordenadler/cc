@@ -59,6 +59,34 @@ test("guest checks public proof, enforces strict fresh-game cutoff and persists 
   assert.deepEqual(store.snapshot().completed, {});
 });
 
+test("resetting an earlier completion keeps the active quest and its latest receipt after reload", async () => {
+  const { createGuestSoloStore } = await import("../apps/mobile/src/guest/guestSolo");
+  const disk = new Map<string, string>();
+  const storage = { getItem: async (key: string) => disk.get(key) ?? null, setItem: async (key: string, value: string) => { disk.set(key, value); } };
+  const challengeIds = ["finish-any-game", "no-castle-club"];
+  const clock = () => new Date("2026-11-13T12:00:00Z");
+  const store = createGuestSoloStore(storage, challengeIds, clock);
+  await store.load();
+  await store.start("finish-any-game", "lichess", "guest-player");
+  await store.check(async () => ({ status: "passed", gameId: "gameAAAA", summary: "Completed earlier quest", startedGameAt: "2026-11-13T12:00:01Z" }));
+  await store.start("no-castle-club", "lichess", "guest-player");
+  const receipt = { status: "failed" as const, gameId: "gameBBBB", summary: "Castled in game" };
+  await store.check(async () => receipt);
+  const active = store.snapshot().active;
+  assert.ok(store.snapshot().completed["finish-any-game"]);
+  assert.deepEqual(store.snapshot().receipt, receipt);
+
+  await store.reset("finish-any-game");
+  const restored = createGuestSoloStore(storage, challengeIds, clock);
+  await restored.load();
+  assert.deepEqual(restored.snapshot(), { version: 1, active, completed: {}, receipt });
+
+  await restored.check(async () => ({ status: "passed", gameId: "gameCCCC", summary: "Completed active quest", startedGameAt: "2026-11-13T12:00:02Z" }));
+  assert.ok(restored.snapshot().completed["no-castle-club"]);
+  await restored.reset("no-castle-club");
+  assert.deepEqual(restored.snapshot(), { version: 1, active: null, completed: {}, receipt: null });
+});
+
 test("guest state refuses unknown quests, invalid handles, missing starts and storage failures", async () => {
   const store = await fixture();
   await assert.rejects(store.start("custom-private", "lichess", "guest-player"), /official/);
