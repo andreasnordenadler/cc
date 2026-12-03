@@ -2,8 +2,9 @@
 
 import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { checkActiveChallengeWithResult, startChallenge } from "@/app/actions";
+import { startChallenge } from "@/app/actions";
 import type { SoloCheckActionResult } from "@/lib/solo-check-result";
+import { useOfficialSoloCheckAction } from "./official-solo-check-action";
 import { SoloCheckFeedback } from "./solo-check-feedback";
 import AccessibleModalDialog from "./accessible-modal-dialog";
 
@@ -82,7 +83,8 @@ export function OfficialSoloStartControl({ challengeId, activeChallengeTitle }: 
 }
 
 export function OfficialSoloCheckControl() {
-  const [state, formAction] = useActionState(checkActiveChallengeWithResult, initialCheckState);
+  const officialCheckAction = useOfficialSoloCheckAction();
+  const [state, formAction] = useActionState(officialCheckAction, initialCheckState);
 
   return (
     <>

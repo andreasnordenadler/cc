@@ -179,7 +179,7 @@ test("community likes are idempotent and reports require a useful reason", () =>
 
 test("active Solo Home control exposes only the compact proof refresh action", async () => {
   const source = await import("node:fs/promises").then(fs => fs.readFile(new URL("../src/components/active-solo-actions.tsx", import.meta.url), "utf8"));
-  assert.match(source, /checkActiveChallenge/);
+  assert.match(source, /useOfficialSoloCheckAction\(\)/);
   assert.match(source, /Refresh active Solo Side Quest/);
   assert.doesNotMatch(source, /deactivateActiveChallenge|confirm\(|Choose another Side Quest|userId/);
 });
@@ -194,7 +194,8 @@ test("official Solo detail CTAs execute start and proof-check actions instead of
   assert.doesNotMatch(page, /<Link href="\/account" className="sqc-(?:primary|secondary)-action">(?:Start this Side Quest|Check my latest game)<\/Link>/);
   assert.match(controls, /action={startChallenge}/);
   assert.match(controls, /name="challengeId"/);
-  assert.match(controls, /useActionState\(checkActiveChallengeWithResult/);
+  assert.match(controls, /const officialCheckAction = useOfficialSoloCheckAction\(\)/);
+  assert.match(controls, /useActionState\(officialCheckAction/);
   assert.match(controls, /<SoloCheckFeedback result=\{state\}/);
   assert.match(controls, /pending \? "Checking latest game…" : "Check my latest game"/);
   assert.match(controls, /Switch active Side Quest\?/);

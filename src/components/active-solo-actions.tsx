@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
-import { checkActiveChallengeWithResult } from "@/app/actions";
 import { checkActiveCustomSoloQuestAction, shouldReloadCustomSoloAfterCheck } from "@/lib/mobile-web-active-solo-check";
 import type { SoloCheckActionResult } from "@/lib/solo-check-result";
+import { useOfficialSoloCheckAction } from "./official-solo-check-action";
 import { SoloCompletionCelebration } from "./solo-completion-celebration";
 import { SoloCheckFeedback } from "./solo-check-feedback";
 
@@ -20,7 +20,8 @@ function Submit({ pending, buttonRef }: { pending: boolean; buttonRef: RefObject
 }
 
 export default function ActiveSoloActions({ checkMode = "official" }: { checkMode?: "official" | "custom" }) {
-  const checkAction = checkMode === "custom" ? checkActiveCustomSoloQuestAction : checkActiveChallengeWithResult;
+  const officialCheckAction = useOfficialSoloCheckAction();
+  const checkAction = checkMode === "custom" ? checkActiveCustomSoloQuestAction : officialCheckAction;
   const [state, formAction, pending] = useActionState(checkAction, initialState);
   const [dismissedCompletionId, setDismissedCompletionId] = useState<string | null>(null);
   const checkButtonRef = useRef<HTMLButtonElement>(null);

@@ -145,7 +145,8 @@ test("Home wires nonofficial active Solo refresh to the custom-capable checker",
   ]);
 
   assert.match(shellSource, /<ActiveSoloActions checkMode=\{activeSolo\.source === "custom" \|\| activeSolo\.source === "community" \? "custom" : "official"\} \/>/);
-  assert.match(actionSource, /checkMode === "custom" \? checkActiveCustomSoloQuestAction : checkActiveChallengeWithResult/);
+  assert.match(actionSource, /const officialCheckAction = useOfficialSoloCheckAction\(\)/);
+  assert.match(actionSource, /checkMode === "custom" \? checkActiveCustomSoloQuestAction : officialCheckAction/);
 });
 
 test("completed Custom Solo on Home links directly to its accepted proof", async () => {
