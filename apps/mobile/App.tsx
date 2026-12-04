@@ -63,6 +63,7 @@ import { getAppRowInteraction } from "./src/accessibility/appRowInteraction";
 import { getMobileActionFeedbackAnnouncement } from "./src/accessibility/actionFeedbackAnnouncement";
 import { createModalProofFeedbackSession } from "./src/accessibility/modalProofFeedbackSession";
 import { getCustomConditionMutationFeedback, getCustomConditionSaveFeedback, getNextCustomConditionFeedbackRevision } from "./src/accessibility/customConditionMutationFeedback";
+import { confirmedMobileCustomBuilderSave, MOBILE_CUSTOM_BUILDER_UNCONFIRMED } from "./src/custom/mobileCustomBuilderSave";
 import { createDateTimePickerModalSessionController, handleNativeDateTimePickerChange } from "./src/accessibility/dateTimePickerModalSession";
 import { createModalAccessibilityController } from "./src/accessibility/modalAccessibility";
 import { getPasswordAuthFieldSemantics } from "./src/accessibility/passwordAuthFieldSemantics";
@@ -5095,6 +5096,15 @@ function TableRow({ label, title, state, proof, onPress }: { label: string; titl
   );
 }
 
+// Text-input events already queued when the save starts must not edit the
+// submitted form or its preserved draft while the pending view is displayed.
+function useCustomBuilderField<T>(initial: T, phase: { current: "idle" | "pending" | "confirmed" }) {
+  const [value, setValue] = useState(initial);
+  return [value, (next: T | ((current: T) => T)) => {
+    if (phase.current === "idle") setValue(next);
+  }] as const;
+}
+
 function QuestBoardDashboard({
   bootstrap,
   selectedChallenge,
@@ -5182,6 +5192,8 @@ function QuestBoardDashboard({
   const completedDetailCustomQuest = completedDetailId ? [...(signedIn?.customSideQuests ?? []), ...(signedIn?.communitySideQuests ?? [])].find((quest) => quest.id === completedDetailId) ?? null : null;
   const completedDetailChallenge = completedDetailOfficialChallenge ?? (completedQuestRecord ? buildCustomProofChallenge(completedQuestRecord, completedDetailCustomQuest) : null);
   const [customCreateOpen, setCustomCreateOpen] = useState(false);
+  const [customSavePending, setCustomSavePending] = useState(false);
+  const customSavePhase = useRef<"idle" | "pending" | "confirmed">("idle");
   const [customEditingQuestId, setCustomEditingQuestId] = useState<string | null>(null);
   const [customDetailId, setCustomDetailId] = useState<string | null>(null);
   const [sideQuestCatalogTab, setSideQuestCatalogTab] = useState<"official" | "community">("official");
@@ -5192,28 +5204,28 @@ function QuestBoardDashboard({
   const [communitySort, setCommunitySort] = useState<CommunityBrowseSort>("popular");
   const [communityBrowseLimit, setCommunityBrowseLimit] = useState(10);
   const [customLibraryFilter, setCustomLibraryFilter] = useState<CustomLibraryFilter>("all");
-  const [customPublishVisibility, setCustomPublishVisibility] = useState<"private" | "public">("private");
+  const [customPublishVisibility, setCustomPublishVisibility] = useCustomBuilderField<"private" | "public">("private", customSavePhase);
   const [communityReportOpen, setCommunityReportOpen] = useState(false);
   const [communityReportMessage, setCommunityReportMessage] = useState("");
   const [soloLikeBusyId, setSoloLikeBusyId] = useState<string | null>(null);
   const [currentDetailOpen, setCurrentDetailOpen] = useState(false);
   const [actionState, setActionState] = useState<{ busy: boolean; message: string | null; error: string | null }>({ busy: false, message: null, error: null });
   const [customConditionEditorOpen, setCustomConditionEditorOpen] = useState(false);
-  const [customQuestName, setCustomQuestName] = useState("My custom Side Quest");
-  const [customRuleLogic, setCustomRuleLogic] = useState<CustomRuleLogic>("all");
-  const [customRulePiece, setCustomRulePiece] = useState<CustomRulePiece>("queen");
-  const [customRuleOwner, setCustomRuleOwner] = useState<CustomRuleOwner>("my");
-  const [customRuleCondition, setCustomRuleCondition] = useState<CustomRuleCondition>("game result");
-  const [customRuleTiming, setCustomRuleTiming] = useState<CustomRuleTiming>("by move");
-  const [customRuleMoveNumber, setCustomRuleMoveNumber] = useState("15");
-  const [customRuleQuantifier, setCustomRuleQuantifier] = useState<CustomRuleQuantifier>("any one");
-  const [customRuleCount, setCustomRuleCount] = useState(1);
-  const [customRuleIdentity, setCustomRuleIdentity] = useState("original");
-  const [customRuleTargetSquare, setCustomRuleTargetSquare] = useState("e4");
-  const [customRuleMoveSequence, setCustomRuleMoveSequence] = useState("e4 e5 Nf3");
-  const [customRuleOpeningSequence, setCustomRuleOpeningSequence] = useState("1.e4 e5 2.f4");
-  const [customRuleResult, setCustomRuleResult] = useState<CustomRuleResult>("win");
-  const [customRuleNegated, setCustomRuleNegated] = useState(false);
+  const [customQuestName, setCustomQuestName] = useCustomBuilderField("My custom Side Quest", customSavePhase);
+  const [customRuleLogic, setCustomRuleLogic] = useCustomBuilderField<CustomRuleLogic>("all", customSavePhase);
+  const [customRulePiece, setCustomRulePiece] = useCustomBuilderField<CustomRulePiece>("queen", customSavePhase);
+  const [customRuleOwner, setCustomRuleOwner] = useCustomBuilderField<CustomRuleOwner>("my", customSavePhase);
+  const [customRuleCondition, setCustomRuleCondition] = useCustomBuilderField<CustomRuleCondition>("game result", customSavePhase);
+  const [customRuleTiming, setCustomRuleTiming] = useCustomBuilderField<CustomRuleTiming>("by move", customSavePhase);
+  const [customRuleMoveNumber, setCustomRuleMoveNumber] = useCustomBuilderField("15", customSavePhase);
+  const [customRuleQuantifier, setCustomRuleQuantifier] = useCustomBuilderField<CustomRuleQuantifier>("any one", customSavePhase);
+  const [customRuleCount, setCustomRuleCount] = useCustomBuilderField(1, customSavePhase);
+  const [customRuleIdentity, setCustomRuleIdentity] = useCustomBuilderField("original", customSavePhase);
+  const [customRuleTargetSquare, setCustomRuleTargetSquare] = useCustomBuilderField("e4", customSavePhase);
+  const [customRuleMoveSequence, setCustomRuleMoveSequence] = useCustomBuilderField("e4 e5 Nf3", customSavePhase);
+  const [customRuleOpeningSequence, setCustomRuleOpeningSequence] = useCustomBuilderField("1.e4 e5 2.f4", customSavePhase);
+  const [customRuleResult, setCustomRuleResult] = useCustomBuilderField<CustomRuleResult>("win", customSavePhase);
+  const [customRuleNegated, setCustomRuleNegated] = useCustomBuilderField(false, customSavePhase);
   const [customRequirements, setCustomRequirements] = useState<CustomRuleRequirement[]>([]);
   const customRequirementIdCounter = useRef(0);
   const [customEditingRequirementId, setCustomEditingRequirementId] = useState<string | null>(null);
@@ -5286,6 +5298,7 @@ function QuestBoardDashboard({
   const customConditionSlotCount = getCustomConditionSlotCount(customRequirements.length, customConditionEditorOpen, customEditingRequirementId);
 
   function applyCustomConditionState(next: CustomConditionState<CustomRuleRequirement>) {
+    if (customSavePhase.current !== "idle") return;
     customConditionStateRef.current = next;
     setCustomRequirements([...next.conditions]);
     setCustomConditionEditorOpen(next.editorOpen);
@@ -5311,6 +5324,8 @@ function QuestBoardDashboard({
   }
 
   function openCustomEditor(quest?: CustomLibraryQuest | null) {
+    if (customSavePhase.current === "pending") return;
+    customSavePhase.current = "idle";
     setCustomConditionFeedback(null);
     let nextRequirements: CustomRuleRequirement[] = [];
     if (quest) {
@@ -5351,11 +5366,13 @@ function QuestBoardDashboard({
   }
 
   function openNewCustomRequirement() {
+    if (customSavePhase.current !== "idle") return;
     const transition = transitionCustomConditionState(customConditionStateRef.current, { type: "open-new" });
     if (transition.accepted) applyCustomConditionState(transition.state);
   }
 
   function applyCustomQuestTemplate(template: (typeof CUSTOM_QUEST_TEMPLATES)[number]) {
+    if (customSavePhase.current !== "idle") return;
     customRequirementIdCounter.current += 1;
     setCustomQuestName(template.title);
     setCustomRuleCondition(template.condition);
@@ -5371,12 +5388,14 @@ function QuestBoardDashboard({
   }
 
   function dismissCustomBuilder() {
+    if (customSavePhase.current !== "idle") return;
     setCustomCreateOpen(false);
     setCustomEditingQuestId(null);
     applyCustomConditionState({ ...customConditionStateRef.current, editorOpen: false, editingId: null });
   }
 
   function closeCustomBuilder() {
+    if (customSavePhase.current !== "idle") return;
     const hasUnsavedWork = hasUnsavedCustomBuilderWork();
     if (!hasUnsavedWork) {
       dismissCustomBuilder();
@@ -5396,7 +5415,9 @@ function QuestBoardDashboard({
   });
 
   function leaveCustomBuilder(next: () => void) {
+    if (customSavePhase.current !== "idle") return;
     const runNext = () => {
+      if (customSavePhase.current !== "idle") return;
       dismissCustomBuilder();
       setTimeout(next, 0);
     };
@@ -5432,6 +5453,7 @@ function QuestBoardDashboard({
   }
 
   function saveCustomRequirement() {
+    if (customSavePhase.current !== "idle") return false;
     const currentState = customConditionStateRef.current;
     const validationError = getCustomRequirementValidation(currentCustomRequirement);
     if (validationError) {
@@ -5471,6 +5493,7 @@ function QuestBoardDashboard({
   }
 
   function duplicateCustomRequirement(requirement: CustomRuleRequirement) {
+    if (customSavePhase.current !== "idle") return;
     const currentState = customConditionStateRef.current;
     const duplicatedIndex = currentState.conditions.findIndex((candidate) => candidate.id === requirement.id);
     if (duplicatedIndex < 0) return;
@@ -5484,6 +5507,7 @@ function QuestBoardDashboard({
   }
 
   function removeCustomRequirement(requirementId: string) {
+    if (customSavePhase.current !== "idle") return;
     const currentState = customConditionStateRef.current;
     const removedIndex = currentState.conditions.findIndex((requirement) => requirement.id === requirementId);
     if (removedIndex < 0) return;
@@ -5498,6 +5522,7 @@ function QuestBoardDashboard({
   }
 
   async function saveCustomDraft(lifecycle: "draft" | "published" = "published") {
+    if (customSavePhase.current !== "idle") return;
     const requirementsForSave = getCustomRequirementsIncludingOpenCondition(lifecycle === "draft");
     if (!requirementsForSave) {
       return;
@@ -5511,6 +5536,7 @@ function QuestBoardDashboard({
     const config = buildCustomPieceRuleConfig({ logic: customRuleLogic, requirements: requirementsForSave.map(({ id: _id, ...requirement }) => requirement) });
     const badgePreviewUrl = getCustomCoatPreviewUrl(requirementsForSave, name);
     if (!authBridge.isSignedIn) {
+      customSavePhase.current = "confirmed";
       setCustomDrafts((current) => {
         const now = new Date().toISOString();
         const editingLocalId = customEditingQuestId?.startsWith("local-custom-") ? customEditingQuestId : null;
@@ -5524,16 +5550,32 @@ function QuestBoardDashboard({
       setCustomEditingQuestId(null);
       return;
     }
+    customSavePhase.current = "pending";
+    setCustomSavePending(true);
     try {
       const sessionToken = await authBridge.getSessionToken();
       const visibility = lifecycle === "published" ? customPublishVisibility : "private";
-      await saveMobileCustomSideQuest({ sessionToken, id: customEditingQuestId ?? undefined, title: name, summary, config, lifecycle, visibility });
-      await Promise.resolve(onAccountUpdated());
-      Alert.alert(customEditingQuestId ? "Custom Side Quest updated" : lifecycle === "draft" ? "Custom Side Quest draft saved" : visibility === "public" ? "Community Side Quest published" : "Custom Side Quest saved", customEditingQuestId ? `${name} now has the latest name, rules, and visibility.` : lifecycle === "draft" ? `${name} is saved as a private draft. Publish it when the rules are ready.` : visibility === "public" ? `${name} is now public in Community Discover.` : `${name} is ready in your private Side Quest Library.`);
+      const acknowledgement = await saveMobileCustomSideQuest({ sessionToken, id: customEditingQuestId ?? undefined, title: name, summary, config, lifecycle, visibility });
+      const savedId = confirmedMobileCustomBuilderSave(acknowledgement, { id: customEditingQuestId, title: name, config, lifecycle, visibility });
+      if (!savedId) throw new Error(MOBILE_CUSTOM_BUILDER_UNCONFIRMED);
+
+      // An acknowledged save is not undone by a later account read failure.
+      let librarySynced = false;
+      try {
+        const refreshed = await Promise.resolve(onAccountUpdated());
+        librarySynced = Boolean(refreshed?.authenticated && refreshed.customSideQuests?.some((quest) => quest.id === savedId && quest.config === config && quest.lifecycle === lifecycle && quest.visibility === visibility && quest.title === acknowledgement.customQuest?.title));
+      } catch { /* The exact save is confirmed; only the account read failed. */ }
+      customSavePhase.current = "confirmed";
       setCustomCreateOpen(false);
       setCustomEditingQuestId(null);
+      const savedMessage = customEditingQuestId ? `${name} now has the latest name, rules, and visibility.` : lifecycle === "draft" ? `${name} is saved as a private draft. Publish it when the rules are ready.` : visibility === "public" ? `${name} is now public in Community Discover.` : `${name} is ready in your private Side Quest Library.`;
+      Alert.alert(customEditingQuestId ? "Custom Side Quest updated" : lifecycle === "draft" ? "Custom Side Quest draft saved" : visibility === "public" ? "Community Side Quest published" : "Custom Side Quest saved", librarySynced ? savedMessage : `${savedMessage} Your library may need another refresh.`);
     } catch (caught) {
-      Alert.alert(lifecycle === "published" ? "Could not publish Side Quest" : "Could not save draft", caught instanceof Error ? caught.message : "Try again in a moment.");
+      customSavePhase.current = "idle";
+      const detail = caught instanceof Error && caught.message !== MOBILE_CUSTOM_BUILDER_UNCONFIRMED ? `${caught.message}\n\n` : "";
+      Alert.alert("Save not confirmed", `${detail}${MOBILE_CUSTOM_BUILDER_UNCONFIRMED}`);
+    } finally {
+      setCustomSavePending(false);
     }
   }
 
@@ -6050,7 +6092,7 @@ function QuestBoardDashboard({
       <Modal visible={customCreateOpen} animationType="slide" presentationStyle="fullScreen" onShow={customBuilderModalAccessibility.focusInitial} onRequestClose={customBuilderModalAccessibility.dismiss}>
         <SafeAreaView style={compactStyles.detailScreen} accessibilityViewIsModal onAccessibilityEscape={customBuilderModalAccessibility.dismiss}>
           <LinearGradient colors={["#352021", "#171011", colors.bg]} style={StyleSheet.absoluteFill} />
-          {signedIn ? (
+          {signedIn && !customSavePending ? (
             <GlobalHamburgerMenu
               activeTab="sideQuests"
               account={signedIn}
@@ -6062,11 +6104,16 @@ function QuestBoardDashboard({
             />
           ) : null}
           <View style={compactStyles.detailTopBar}>
-            <Pressable ref={customBuilderCloseButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest builder" style={compactStyles.detailCloseButton} onPress={customBuilderModalAccessibility.dismiss}>
+            <Pressable ref={customBuilderCloseButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest builder" disabled={customSavePending} accessibilityState={{ disabled: customSavePending }} style={compactStyles.detailCloseButton} onPress={customBuilderModalAccessibility.dismiss}>
               <MaterialCommunityIcons name="close" size={23} color={colors.paper} />
             </Pressable>
           </View>
-          <ScrollHintedScrollView contentContainerStyle={[compactStyles.detailContent, compactStyles.detailContentWithBottomSafe]} showsVerticalScrollIndicator={false}>
+          {customSavePending ? (
+            <View style={compactStyles.detailContent} accessibilityState={{ busy: true }}>
+              <ActivityIndicator color={colors.paper} />
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={compactStyles.detailGoal}>Saving Side Quest… Your draft is kept while the save is confirmed.</Text>
+            </View>
+          ) : <ScrollHintedScrollView contentContainerStyle={[compactStyles.detailContent, compactStyles.detailContentWithBottomSafe]} showsVerticalScrollIndicator={false}>
             <View style={compactStyles.multiplayerDetailHero}>
               <Image source={getCustomQuestImageSource(null)} style={compactStyles.multiplayerDetailSeal} resizeMode="contain" />
               <Text style={compactStyles.multiplayerDetailKicker}>Custom Side Quest</Text>
@@ -6363,7 +6410,7 @@ function QuestBoardDashboard({
                 <Text style={compactStyles.detailSecondaryButtonText}>{customEditingQuestId ? "Save as Draft" : "Save Draft"}</Text>
               </Pressable>
             </View>
-          </ScrollHintedScrollView>
+          </ScrollHintedScrollView>}
         </SafeAreaView>
       </Modal>
 

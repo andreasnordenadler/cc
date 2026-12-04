@@ -118,7 +118,7 @@ test("native custom condition feedback starts fresh for each builder session", a
 
   assert.match(
     source,
-    /function openCustomEditor\(quest\?: CustomLibraryQuest \| null\) \{\s*setCustomConditionFeedback\(null\);/,
+    /function openCustomEditor\(quest\?: CustomLibraryQuest \| null\) \{\s*if \(customSavePhase\.current === "pending"\) return;\s*customSavePhase\.current = "idle";\s*setCustomConditionFeedback\(null\);/,
     "The dashboard builder must clear feedback before it opens",
   );
   assert.match(
