@@ -49,6 +49,7 @@ import { findSignedOutPublicMultiplayerQuest, getSignedOutPublicMultiplayerCatal
 import { finalizeMobileAccountDeletion } from "./src/account/finalizeMobileAccountDeletion";
 import { createMobileSessionGuard, loadMobileAccount } from "./src/account/loadMobileAccount";
 import { createMobileAccountStartupCoordinator } from "./src/account/mobileAccountStartup";
+import { createAccountSoloStartConfirmation } from "./src/account/accountSoloStartConfirmation";
 import { clerkPublishableKey, clerkTokenCache, isClerkMobileAuthConfigured } from "./src/auth/clerk";
 import { shouldExposeAppleSignIn } from "./src/auth/appleSignInReadiness";
 import { completeAppleSignIn } from "./src/auth/completeAppleSignIn";
@@ -6019,6 +6020,8 @@ function QuestBoardDashboard({
         quest={customDetailDraft}
         visible={Boolean(customDetailDraft)}
         active={customDetailActive}
+        accountActiveQuest={signedIn?.activeQuest ?? null}
+        isSessionCurrent={authBridge.isSessionCurrent}
         completed={Boolean(customDetailCompletedQuest)}
         completedAt={customDetailCompletedQuest?.completedAt ?? null}
         latestReceipt={customDetailLatestReceipt}
@@ -7691,6 +7694,8 @@ function SideQuestsScreen({
         quest={customDetailDraft}
         visible={Boolean(customDetailDraft)}
         active={customDetailActive}
+        accountActiveQuest={signedInAccount?.activeQuest ?? null}
+        isSessionCurrent={authBridge.isSessionCurrent}
         completed={Boolean(customDetailCompletedQuest)}
         completedAt={customDetailCompletedQuest?.completedAt ?? null}
         latestReceipt={customDetailLatestReceipt}
@@ -9380,6 +9385,27 @@ function SoloAccountPendingPanel({ authPending, onRetry, onOpenAccount }: { auth
   </View>;
 }
 
+function useAccountSoloStartConfirmation(targetId: string | null, accountActiveQuest: MobileAccountState["activeQuest"], eligible: boolean, isSessionCurrent?: () => boolean) {
+  const controller = useMemo(createAccountSoloStartConfirmation, []);
+  const activeId = accountActiveQuest && !accountActiveQuest.completed ? accountActiveQuest.id : null;
+  const activeStartedAt = activeId ? accountActiveQuest?.startedAt ?? null : null;
+  useLayoutEffect(() => {
+    if (eligible && targetId) controller.select({ targetId, activeId, activeStartedAt, isSessionCurrent });
+    return () => controller.close();
+  }, [controller, eligible, targetId, activeId, activeStartedAt, isSessionCurrent]);
+
+  function request(start: () => Promise<void>) {
+    if (!eligible || !targetId) return;
+    return controller.request({ targetId, activeId, activeStartedAt, isSessionCurrent }, start, ({ cancel, confirm }) => {
+      Alert.alert("Replace your current Side Quest?", "Starting this Side Quest replaces your current unfinished run and changes which rules Side Quest Chess checks after your next public game. Your existing quest stays available and completed Coats of Arms are kept.", [
+        { text: "Keep current Side Quest", style: "cancel", onPress: cancel },
+        { text: "Switch Side Quest", style: "destructive", onPress: () => void confirm() },
+      ], { cancelable: true, onDismiss: cancel });
+    });
+  }
+  return { request, close: controller.close };
+}
+
 function AccountQuestDetailCard({
   challenge,
   account,
@@ -9400,6 +9426,7 @@ function AccountQuestDetailCard({
   const authenticated = isAuthenticatedAccount(account);
   const completed = authenticated ? account.progress.completedChallengeIds.includes(challenge.id) : false;
   const activeQuest = authenticated && account.activeQuest?.id === challenge.id ? account.activeQuest : null;
+  const startConfirmation = useAccountSoloStartConfirmation(challenge.id, authenticated ? account.activeQuest : null, authenticated && authBridge.isSignedIn && !completed && !activeQuest, authBridge.isSessionCurrent);
   const badgeSource = getChallengeCoatImageSource(challenge);
   const glowSource = getChallengeCoatGlowSource(challenge.id);
   const glowColor = getSafeBadgeColors(challenge).glow;
@@ -9570,7 +9597,7 @@ function AccountQuestDetailCard({
                 </Pressable>
               </>
             ) : (
-              <Pressable accessibilityRole="button" accessibilityLabel="Start this Side Quest" accessibilityState={{ disabled: actionState.busy }} style={styles.primaryButton} disabled={actionState.busy} onPress={() => void runAction("start")}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Start this Side Quest" accessibilityState={{ disabled: actionState.busy }} style={styles.primaryButton} disabled={actionState.busy} onPress={() => { if (!actionState.busy) void startConfirmation.request(() => runAction("start")); }}>
                 <Text style={styles.primaryButtonText}>{actionState.busy ? "Starting..." : "Start this Side Quest"}</Text>
               </Pressable>
             )}
@@ -9591,6 +9618,8 @@ function CustomSideQuestDetailModal({
   quest,
   visible,
   active,
+  accountActiveQuest,
+  isSessionCurrent,
   completed,
   completedAt,
   latestReceipt,
@@ -9613,6 +9642,8 @@ function CustomSideQuestDetailModal({
   quest: CustomLibraryQuest | null;
   visible: boolean;
   active: boolean;
+  accountActiveQuest: MobileAccountState["activeQuest"];
+  isSessionCurrent?: () => boolean;
   completed: boolean;
   completedAt: string | null;
   latestReceipt?: MobileAccountState["latestReceipt"] | null;
@@ -9641,10 +9672,11 @@ function CustomSideQuestDetailModal({
   const [likeBusy, setLikeBusy] = useState(false);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const closeButtonRef = useRef<View>(null);
+  const lifecycle = quest?.lifecycle ?? "published";
+  const canStart = lifecycle === "published";
+  const startConfirmation = useAccountSoloStartConfirmation(quest?.id ?? null, accountActiveQuest, visible && signedIn && Boolean(quest) && !active && !completed && canStart, isSessionCurrent);
   if (!quest) return null;
   const badgeSource = getCustomQuestImageSource(quest.badgeImageUrl);
-  const lifecycle = quest.lifecycle ?? "published";
-  const canStart = lifecycle === "published";
   const statusLabel = getCustomLifecycleStatus(quest, active ? quest.id : null, completed);
   const ruleDetails = getCustomRuleDetailLines(quest.config, quest.summary);
   const canManageQuest = Boolean(onEdit || onSaveState || onDelete);
@@ -9662,6 +9694,11 @@ function CustomSideQuestDetailModal({
     } finally {
       setBusy(false);
     }
+  }
+
+  function closeDetail() {
+    startConfirmation.close();
+    onClose();
   }
 
   function confirmProofReset() {
@@ -9766,11 +9803,11 @@ function CustomSideQuestDetailModal({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onShow={focusCloseButton} onRequestClose={onClose}>
-      <SafeAreaView style={compactStyles.detailScreen} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onShow={focusCloseButton} onRequestClose={closeDetail}>
+      <SafeAreaView style={compactStyles.detailScreen} accessibilityViewIsModal onAccessibilityEscape={closeDetail}>
         <LinearGradient colors={["#352021", "#171011", colors.bg]} style={StyleSheet.absoluteFill} />
         <View style={compactStyles.detailTopBar}>
-          <Pressable ref={closeButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailCloseButton} onPress={onClose}>
+          <Pressable ref={closeButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailCloseButton} onPress={closeDetail}>
             <MaterialCommunityIcons name="close" size={23} color={colors.paper} />
           </Pressable>
         </View>
@@ -9885,11 +9922,11 @@ function CustomSideQuestDetailModal({
               <Text style={compactStyles.detailPrimaryButtonText}>Sign in</Text>
             </Pressable>
           ) : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Pick custom Side Quest" accessibilityState={{ disabled: busy || !canStart }} style={[compactStyles.detailPrimaryButton, (busy || !canStart) ? compactStyles.disabledAction : null]} disabled={busy || !canStart} onPress={() => void handleStart()}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Pick custom Side Quest" accessibilityState={{ disabled: busy || !canStart }} style={[compactStyles.detailPrimaryButton, (busy || !canStart) ? compactStyles.disabledAction : null]} disabled={busy || !canStart} onPress={() => { if (!busy && canStart) void startConfirmation.request(handleStart); }}>
               <Text style={compactStyles.detailPrimaryButtonText}>{busy ? "Picking..." : !canStart ? "Publish to play" : "Pick this Side Quest"}</Text>
             </Pressable>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailQuietButton} onPress={onClose}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailQuietButton} onPress={closeDetail}>
             <Text style={compactStyles.detailQuietButtonText}>Back to list</Text>
           </Pressable>
           {onViewCreator && quest.creatorName ? (

@@ -24,10 +24,11 @@ test("native custom Side Quest detail modal contains screen-reader navigation", 
 test("accessibility escape closes the native custom Side Quest detail modal", async () => {
   const modal = await readCustomSideQuestDetailModalSource();
 
-  assert.match(modal, /<Modal\s[^>]*onRequestClose=\{onClose\}[^>]*>/);
+  assert.match(modal, /function closeDetail\(\) \{\s*startConfirmation\.close\(\);\s*onClose\(\);\s*\}/);
+  assert.match(modal, /<Modal\s[^>]*onRequestClose=\{closeDetail\}[^>]*>/);
   assert.match(
     modal,
-    /<SafeAreaView\s+style=\{compactStyles\.detailScreen\}\s+accessibilityViewIsModal\s+onAccessibilityEscape=\{onClose\}\s*>/,
+    /<SafeAreaView\s+style=\{compactStyles\.detailScreen\}\s+accessibilityViewIsModal\s+onAccessibilityEscape=\{closeDetail\}\s*>/,
   );
 });
 
