@@ -9,6 +9,7 @@ import type {
   MobileSupportMessageResponse,
   MobileQuestActionResponse,
 } from "../types/sqc";
+import { knownMobileSupportRefusal, MobileSupportRefusal, MOBILE_SUPPORT_UNCONFIRMED } from "../support/mobileSupportSubmission";
 
 const DEFAULT_API_BASE_URL = "https://sidequestchess.com";
 const DEFAULT_REQUEST_TIMEOUT_MS = 12000;
@@ -178,7 +179,9 @@ export async function submitMobileSupportMessage({
   const payload = await readMobileJson<MobileSupportMessageResponse>(response, "support message");
 
   if (!response.ok) {
-    throw new Error(payload.message || `Side Quest Chess mobile support message failed: ${response.status}`);
+    const refusal = knownMobileSupportRefusal(response.status, payload);
+    if (refusal) throw new MobileSupportRefusal(refusal);
+    throw new Error(MOBILE_SUPPORT_UNCONFIRMED);
   }
 
   return payload;

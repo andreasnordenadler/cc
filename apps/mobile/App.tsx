@@ -82,6 +82,7 @@ import { createMobileCommunityCreatorReportSubmitter } from "./src/reports/commu
 import { canReportCommunityMultiplayerQuest, createMobileCommunityReportSubmitter } from "./src/reports/communityMultiplayerReport";
 import { buildMobileSupportMessage, canComposeMobileSupportMessage } from "./src/support/buildMobileSupportMessage";
 import { buildMobileSupportEmailUrl } from "./src/support/mobileSupportContact";
+import { confirmedMobileSupportReceipt, MobileSupportRefusal, MOBILE_SUPPORT_UNCONFIRMED } from "./src/support/mobileSupportSubmission";
 import { getMobileCandidateIdentity as resolveMobileCandidateIdentity, type MobileCandidateConfig } from "./src/support/mobileCandidateIdentity";
 import type { MobileAccountResponse, MobileAccountState, MobileBootstrap, MobileChallenge, MobileCustomSideQuest, MobileGroupQuestParticipantRow, MobileGroupQuestSummary, MobileSupportMessage } from "./src/types/sqc";
 
@@ -3938,8 +3939,9 @@ function buildMobileSupportDiagnostics(signedIn: MobileAccountState | null) {
 
 function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessage = "" }: { visible: boolean; onClose: () => void; signedIn: MobileAccountState | null; authBridge: MobileAuthBridge; initialMessage?: string }) {
   const closeButtonRef = useRef<View>(null);
-  const [supportMessage, setSupportMessage] = useState(initialMessage);
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
+  const [supportDraft, setSupportDraft] = useState({ message: initialMessage, includeDiagnostics: false });
+  const { message: supportMessage, includeDiagnostics } = supportDraft;
+  const supportSubmitInFlight = useRef(false);
   const [localSupportMessages, setLocalSupportMessages] = useState<MobileSupportMessage[]>([]);
   const [submitState, setSubmitState] = useState<{ busy: boolean; message: string | null; error: string | null }>({ busy: false, message: null, error: null });
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -3969,17 +3971,20 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
   }
 
   async function submitSupport() {
+    if (supportSubmitInFlight.current) return;
     if (!canComposeSupportMessage) {
       setSubmitState({ busy: false, message: null, error: "Sign in first so the support note can attach to your account." });
       return;
     }
 
-    const trimmed = supportMessage.trim();
+    const submittedDraft = supportDraft;
+    const trimmed = submittedDraft.message.trim();
     if (trimmed.length < 3) {
       setSubmitState({ busy: false, message: null, error: "Write a little more so the note is useful." });
       return;
     }
 
+    supportSubmitInFlight.current = true;
     setSubmitState({ busy: true, message: null, error: null });
 
     try {
@@ -3987,17 +3992,24 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
       const message = buildMobileSupportMessage({
         message: trimmed,
         diagnostics: buildMobileSupportDiagnostics(signedIn),
-        includeDiagnostics,
+        includeDiagnostics: submittedDraft.includeDiagnostics,
       });
       const result = await submitMobileSupportMessage({ sessionToken, message });
-      if (result.supportMessage) {
-        setLocalSupportMessages((current) => [...current, result.supportMessage as MobileSupportMessage]);
+      const receipt = confirmedMobileSupportReceipt(result, message);
+      if (!receipt) {
+        setSubmitState({ busy: false, message: null, error: MOBILE_SUPPORT_UNCONFIRMED });
+        return;
       }
-      setSupportMessage("");
-      setIncludeDiagnostics(false);
-      setSubmitState({ busy: false, message: result.message, error: null });
+      setLocalSupportMessages((current) => [...current, receipt]);
+      setSupportDraft((current) => current.message !== submittedDraft.message ? current : {
+        message: "",
+        includeDiagnostics: current.includeDiagnostics === submittedDraft.includeDiagnostics ? false : current.includeDiagnostics,
+      });
+      setSubmitState({ busy: false, message: "Message sent. We’ll reply here in Help & Support if we need more details.", error: null });
     } catch (caught) {
-      setSubmitState({ busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not send the support note." });
+      setSubmitState({ busy: false, message: null, error: caught instanceof MobileSupportRefusal ? caught.message : MOBILE_SUPPORT_UNCONFIRMED });
+    } finally {
+      supportSubmitInFlight.current = false;
     }
   }
 
@@ -4102,7 +4114,7 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
                 placeholder="What happened"
                 placeholderTextColor="rgba(255,247,232,.42)"
                 style={[styles.textInput, styles.textAreaInput]}
-                onChangeText={setSupportMessage}
+                onChangeText={(message) => setSupportDraft((current) => ({ ...current, message }))}
               />
             </View>
             <Pressable
@@ -4110,7 +4122,7 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
               accessibilityState={{ checked: includeDiagnostics }}
               accessibilityLabel="Include app diagnostics with support message"
               style={compactStyles.diagnosticsDisclosure}
-              onPress={() => setIncludeDiagnostics((current) => !current)}
+              onPress={() => setSupportDraft((current) => ({ ...current, includeDiagnostics: !current.includeDiagnostics }))}
             >
               <MaterialCommunityIcons
                 name={includeDiagnostics ? "checkbox-marked" : "checkbox-blank-outline"}
