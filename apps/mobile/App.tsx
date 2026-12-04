@@ -7997,12 +7997,13 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
   const officialPublicGroupQuestIds = new Set(officialPublicGroupQuests.map((quest) => quest.id));
   const activeGroupQuests = (signedInAccount?.activeGroupQuests ?? []).filter((quest) => !officialPublicGroupQuestIds.has(quest.id) && !quest.id.startsWith("official-"));
   const publicUserGroupQuests = (signedInAccount?.publicUserGroupQuests ?? publicMultiplayerCatalog.community).filter((quest) => !quest.official && !quest.id.startsWith("official-"));
-  const [groupQuestActionState, setGroupQuestActionState] = useState<{ busy: boolean; questId: string | null; message: string | null; error: string | null }>({ busy: false, questId: null, message: null, error: null });
+  const [groupQuestActionState, setGroupQuestActionState] = useState<{ busy: boolean; questId: string | null; message: string | null; error: string | null; confirmedInviteQuestId?: string }>({ busy: false, questId: null, message: null, error: null });
+  const confirmedInviteQuestId = groupQuestActionState.confirmedInviteQuestId;
   const [joinedMultiplayerId, setJoinedMultiplayerId] = useState<string | null>(null);
   const closedGroupQuests = (signedInAccount?.closedGroupQuests ?? []).filter((quest) => !officialPublicGroupQuestIds.has(quest.id) && !quest.id.startsWith("official-"));
   const closedPublicUserGroupQuests = (signedInAccount?.closedPublicUserGroupQuests ?? []).filter((quest) => !quest.official && !quest.id.startsWith("official-"));
   const closedUserGroupQuests = [...closedGroupQuests, ...closedPublicUserGroupQuests].filter((quest, index, all) => all.findIndex((entry) => entry.id === quest.id) === index);
-  const joinedMultiplayerQuest = joinedMultiplayerId ? [...activeGroupQuests, ...closedUserGroupQuests].find((quest) => quest.id === joinedMultiplayerId) ?? null : null;
+  const joinedMultiplayerQuest = joinedMultiplayerId ? [...activeGroupQuests, ...closedUserGroupQuests].find((quest) => quest.id === joinedMultiplayerId && (quest.id !== confirmedInviteQuestId || quest.joinState === "Joined")) ?? null : null;
   const [officialMultiplayerId, setOfficialMultiplayerId] = useState<string | null>(null);
   const allOfficialGroupQuests = [
     ...officialPublicGroupQuests,
@@ -8010,8 +8011,9 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     ...officialGroupQuestWeeks.flatMap((week) => week.quests),
   ].filter((quest, index, all) => all.findIndex((entry) => entry.id === quest.id) === index);
   const officialMultiplayerQuest = signedInAccount
-    ? (officialMultiplayerId ? allOfficialGroupQuests.find((quest) => quest.id === officialMultiplayerId) ?? null : null)
-    : findSignedOutPublicMultiplayerQuest(officialPublicGroupQuests, officialMultiplayerId);
+    ? (officialMultiplayerId ? allOfficialGroupQuests.find((quest) => quest.id === officialMultiplayerId && (quest.id !== confirmedInviteQuestId || quest.joinState === "Joined")) ?? null : null)
+    : officialMultiplayerId === confirmedInviteQuestId ? null : findSignedOutPublicMultiplayerQuest(officialPublicGroupQuests, officialMultiplayerId);
+  const inviteJoinSynced = Boolean(confirmedInviteQuestId && [...activeGroupQuests, ...closedGroupQuests, ...allOfficialGroupQuests].some((quest) => quest.id === confirmedInviteQuestId && quest.joinState === "Joined"));
   const [officialWeekId, setOfficialWeekId] = useState<string | null>(null);
   const officialWeekCloseButtonRef = useRef<View>(null);
   const officialWeek = officialWeekId ? officialGroupQuestWeeks.find((week) => week.id === officialWeekId) ?? null : null;
@@ -8150,6 +8152,30 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     try {
       const sessionToken = await authBridge.getSessionToken();
       const result = await runMobileGroupQuestAction({ sessionToken, groupQuestId, action, payload });
+      if (groupQuestId === "invite" && action === "join") {
+        const joinedQuestId = result?.apiVersion === 1 && result.authenticated === true && result.ok === true && result.action === "join"
+          && typeof result.groupQuestId === "string" && result.groupQuestId.trim() === result.groupQuestId
+          && result.groupQuestId.length > 0 && result.groupQuestId !== "invite" && result.groupQuestId !== "new"
+          ? result.groupQuestId : null;
+        if (!joinedQuestId) {
+          setGroupQuestActionState({ busy: false, questId: "invite", message: null, error: "Could not confirm the invite join. Check My Multiplayer before trying again." });
+          return;
+        }
+
+        // The join is acknowledged independently of the subsequent account reads.
+        try {
+          await Promise.resolve(onAccountUpdated());
+          await waitMs(450);
+          await Promise.resolve(onAccountUpdated());
+        } catch { /* Keep the confirmed join even when the account cannot refresh yet. */ }
+
+        setGroupQuestActionState({ busy: false, questId: "invite", message: typeof result.message === "string" && result.message.trim() ? result.message : "Joined Multiplayer Side Quest.", error: null, confirmedInviteQuestId: joinedQuestId });
+        setInviteKey((current) => current.trim() === payload?.inviteKey ? "" : current);
+        setJoinedMultiplayerId(joinedQuestId.startsWith("official-") ? null : joinedQuestId);
+        setOfficialMultiplayerId(joinedQuestId.startsWith("official-") ? joinedQuestId : null);
+        setPublicMultiplayerId(null);
+        return;
+      }
       await Promise.resolve(onAccountUpdated());
       if (action === "join" || action === "leave" || action === "update" || action === "remove-participant") {
         await waitMs(450);
@@ -8433,7 +8459,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
         customQuests={multiplayerCustomQuestCatalog}
         mode="joined"
         busy={groupQuestActionState.busy && groupQuestActionState.questId === joinedMultiplayerQuest?.id}
-        message={groupQuestActionState.questId === joinedMultiplayerQuest?.id ? groupQuestActionState.message : null}
+        message={groupQuestActionState.questId === joinedMultiplayerQuest?.id || (confirmedInviteQuestId && confirmedInviteQuestId === joinedMultiplayerQuest?.id) ? groupQuestActionState.message : null}
         error={groupQuestActionState.questId === joinedMultiplayerQuest?.id ? groupQuestActionState.error : null}
         onClose={() => setJoinedMultiplayerId(null)}
         onRefresh={() => joinedMultiplayerQuest ? void runGroupQuestAction(joinedMultiplayerQuest.id, "refresh") : undefined}
@@ -8454,7 +8480,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
         customQuests={multiplayerCustomQuestCatalog}
         mode={officialMultiplayerQuest?.joinState === "Joined" ? "joined" : "public"}
         busy={groupQuestActionState.busy && groupQuestActionState.questId === officialMultiplayerQuest?.id}
-        message={groupQuestActionState.questId === officialMultiplayerQuest?.id ? groupQuestActionState.message : null}
+        message={groupQuestActionState.questId === officialMultiplayerQuest?.id || (confirmedInviteQuestId && confirmedInviteQuestId === officialMultiplayerQuest?.id) ? groupQuestActionState.message : null}
         error={groupQuestActionState.questId === officialMultiplayerQuest?.id ? groupQuestActionState.error : null}
         onClose={() => setOfficialMultiplayerId(null)}
         onRefresh={() => officialMultiplayerQuest ? void runGroupQuestAction(officialMultiplayerQuest.id, "refresh") : undefined}
@@ -8716,7 +8742,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
           <Text style={styles.secondaryButtonText}>{groupQuestActionState.busy && groupQuestActionState.questId === "invite" ? "Joining..." : "Join with code"}</Text>
         </Pressable>
         {groupQuestActionState.questId === "invite" && groupQuestActionState.error ? <Text style={styles.errorCopy}>{groupQuestActionState.error}</Text> : null}
-        {groupQuestActionState.questId === "invite" && groupQuestActionState.message ? <Text style={styles.successCopy}>{groupQuestActionState.message}</Text> : null}
+        {groupQuestActionState.questId === "invite" && groupQuestActionState.message ? <Text style={styles.successCopy} accessibilityLiveRegion="polite">{groupQuestActionState.message}{confirmedInviteQuestId && !inviteJoinSynced ? " Your join is saved, but the table has not synced to your account yet. Refresh the app to load it rather than joining again." : ""}</Text> : null}
       </View>}
 
       <Modal visible={createOpen} animationType="slide" presentationStyle="fullScreen" onShow={createBuilderModalAccessibility.focusInitial} onRequestClose={createBuilderModalAccessibility.dismiss}>
