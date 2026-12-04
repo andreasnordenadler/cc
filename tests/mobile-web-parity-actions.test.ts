@@ -48,9 +48,13 @@ test("community solo pick state preserves the filtered detail return path throug
   });
 });
 
-test("community solo pick state starts an inactive quest and never starts the already-active quest again", () => {
-  assert.deepEqual(getCommunitySoloPickState({ questId: "fork", signedIn: true, activeQuestId: "pin" }), {
+test("community solo pick state starts a first quest, confirms replacement, and never starts the already-active quest again", () => {
+  assert.deepEqual(getCommunitySoloPickState({ questId: "fork", signedIn: true, activeQuestId: null }), {
     kind: "pick",
+    label: "Pick this Side Quest",
+  });
+  assert.deepEqual(getCommunitySoloPickState({ questId: "fork", signedIn: true, activeQuestId: "pin" }), {
+    kind: "switch",
     label: "Pick this Side Quest",
   });
   assert.deepEqual(getCommunitySoloPickState({ questId: "fork", signedIn: true, activeQuestId: "fork" }), {
