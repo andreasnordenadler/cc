@@ -76,6 +76,7 @@ import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
 import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
 import { buildLatestGameNotice } from "./src/home/latestGameNotice";
 import { describeMobileBoard, describeMobileBoardSquare } from "./src/proof/mobileBoardAccessibility";
+import { resolveMobileSoloProofFeedback } from "./src/proof/mobileSoloProofFeedback";
 import { shouldUseDevTrackerPreview } from "./src/preview/devTrackerPreview";
 import { createMobileCommunityCreatorReportSubmitter } from "./src/reports/communityCreatorReport";
 import { canReportCommunityMultiplayerQuest, createMobileCommunityReportSubmitter } from "./src/reports/communityMultiplayerReport";
@@ -5603,11 +5604,10 @@ function QuestBoardDashboard({
     setActionState({ busy: true, message: null, error: null });
     try {
       const sessionToken = await authBridge.getSessionToken();
-      const result = await runMobileQuestAction({ sessionToken, action: "check", challengeId: signedIn.activeQuest.id });
-      const nextAccount = await Promise.resolve(onAccountUpdated());
-      const coercedAccount = coerceAccountResponse(nextAccount);
-      const refreshedReceipt = isAuthenticatedAccount(coercedAccount) ? coercedAccount.latestReceipt : null;
-      const feedback = { busy: false, message: getCheckActionMessage(refreshedReceipt) || result.message, error: null };
+      const challengeId = signedIn.activeQuest.id;
+      const result = await runMobileQuestAction({ sessionToken, action: "check", challengeId });
+      const message = await resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId, action: "check", previousReceipt: signedIn.latestReceipt, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
+      const feedback = { busy: false, message, error: null };
       setActionState(feedback);
       return feedback;
     } catch (caught) {
@@ -5999,11 +5999,9 @@ function QuestBoardDashboard({
         onCheck={async (questId, gameId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to check custom Side Quest proof.");
           const sessionToken = await authBridge.getSessionToken();
-          await runMobileQuestAction({ sessionToken, action: gameId ? "submit" : "check", challengeId: questId, gameId });
-          const nextAccount = await Promise.resolve(onAccountUpdated());
-          const coercedAccount = coerceAccountResponse(nextAccount);
-          const refreshedReceipt = isAuthenticatedAccount(coercedAccount) && coercedAccount.latestReceipt?.challengeId === questId ? coercedAccount.latestReceipt : null;
-          return getCheckActionMessage(refreshedReceipt);
+          const action = gameId ? "submit" : "check";
+          const result = await runMobileQuestAction({ sessionToken, action, challengeId: questId, gameId });
+          return resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId: questId, action, previousReceipt: signedIn?.latestReceipt ?? null, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
         }}
         onReset={async (questId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to deactivate this custom Side Quest.");
@@ -7647,11 +7645,9 @@ function SideQuestsScreen({
         onCheck={async (questId, gameId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to check custom Side Quest proof.");
           const sessionToken = await authBridge.getSessionToken();
-          await runMobileQuestAction({ sessionToken, action: gameId ? "submit" : "check", challengeId: questId, gameId });
-          const nextAccount = await Promise.resolve(onAccountUpdated());
-          const coercedAccount = coerceAccountResponse(nextAccount);
-          const refreshedReceipt = isAuthenticatedAccount(coercedAccount) && coercedAccount.latestReceipt?.challengeId === questId ? coercedAccount.latestReceipt : null;
-          return getCheckActionMessage(refreshedReceipt);
+          const action = gameId ? "submit" : "check";
+          const result = await runMobileQuestAction({ sessionToken, action, challengeId: questId, gameId });
+          return resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId: questId, action, previousReceipt: signedInAccount?.latestReceipt ?? null, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
         }}
         onReset={async (questId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to deactivate this custom Side Quest.");
@@ -9388,10 +9384,14 @@ function AccountQuestDetailCard({
     try {
       const sessionToken = await authBridge.getSessionToken();
       const result = await runMobileQuestAction({ sessionToken, action, challengeId: challenge.id, gameId: action === "submit" ? explicitGameId : undefined });
-      const nextAccount = await Promise.resolve(onAccountUpdated());
-      const coercedAccount = coerceAccountResponse(nextAccount);
-      const refreshedReceipt = isAuthenticatedAccount(coercedAccount) && coercedAccount.latestReceipt?.challengeId === challenge.id ? coercedAccount.latestReceipt : null;
-      setActionState({ busy: false, message: action === "check" || action === "submit" ? getCheckActionMessage(refreshedReceipt) : result.message, error: null });
+      let message: string;
+      if (action === "check" || action === "submit") {
+        message = await resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId: challenge.id, action, previousReceipt: authenticated ? account.latestReceipt : null, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
+      } else {
+        await Promise.resolve(onAccountUpdated());
+        message = result.message;
+      }
+      setActionState({ busy: false, message, error: null });
       if (action === "start") {
         onSelectTab("home");
       }
