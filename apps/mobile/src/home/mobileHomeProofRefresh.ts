@@ -1,11 +1,10 @@
+import { freshMobileSoloProofReceipt, MOBILE_SOLO_CHECK_ACKNOWLEDGED_UNSYNCED, MOBILE_SOLO_COMPLETED_UNSYNCED, validateMobileSoloProofAcknowledgement, type MobileSoloProofAcknowledgement, type MobileSoloProofReceiptIdentity } from "../proof/mobileSoloProofFeedback";
+
 export type MobileHomeProofRefreshSnapshot = {
   activeQuestId: string | null;
+  activeQuestStartedAt: string | null;
   activeQuestCompleted: boolean;
-  latestReceipt: {
-    id: string | null;
-    challengeId: string | null;
-    checkedAt: string | null;
-  } | null;
+  latestReceipt: MobileSoloProofReceiptIdentity | null;
   feedback: string;
 };
 
@@ -30,19 +29,39 @@ export function toMobileHomeProofRefreshActionState(feedback: MobileHomeProofRef
 type RefreshDependencies = {
   challengeId: string;
   syncAccount: () => Promise<MobileHomeProofRefreshSnapshot>;
-  checkProof: (challengeId: string) => Promise<void>;
+  checkProof: (challengeId: string) => Promise<unknown>;
 };
+
+type PendingAttempt = {
+  challengeId: string;
+  startedAt: string | null;
+  previousReceipt: MobileSoloProofReceiptIdentity | null;
+  receiptIdentity: string | null;
+  acknowledgement: MobileSoloProofAcknowledgement | null;
+};
+
+function acknowledgementFallback(acknowledgement: MobileSoloProofAcknowledgement) {
+  return acknowledgement === "completed" ? MOBILE_SOLO_COMPLETED_UNSYNCED : MOBILE_SOLO_CHECK_ACKNOWLEDGED_UNSYNCED;
+}
+
+function matchesAcknowledgedReceipt(attempt: PendingAttempt, account: MobileHomeProofRefreshSnapshot) {
+  const receipt = freshMobileSoloProofReceipt(account.latestReceipt, attempt.previousReceipt, attempt.challengeId, "check");
+  return Boolean(receipt && (attempt.acknowledgement === "completed" ? receipt.status === "passed" : receipt.status !== "passed"));
+}
 
 export function createMobileHomeProofRefreshCoordinator() {
   let homeVisit = 0;
   let inFlight: Promise<MobileHomeProofRefreshFeedback | null> | null = null;
-  let pendingAttempt: { challengeId: string; receiptIdentity: string | null } | null = null;
+  let pendingAttempt: PendingAttempt | null = null;
 
   const performRefresh = async ({ challengeId, syncAccount, checkProof }: RefreshDependencies): Promise<MobileHomeProofRefreshFeedback> => {
     let accountBeforeCheck: MobileHomeProofRefreshSnapshot;
     try {
       accountBeforeCheck = await syncAccount();
     } catch {
+      if (pendingAttempt?.challengeId === challengeId && pendingAttempt.acknowledgement) {
+        return { kind: "success", message: acknowledgementFallback(pendingAttempt.acknowledgement) };
+      }
       return {
         kind: "error",
         message: "Couldn’t sync your proof. Check your connection, then pull down to try again.",
@@ -59,6 +78,29 @@ export function createMobileHomeProofRefreshCoordinator() {
     );
 
     if (pendingAttemptToReconcile) {
+      const { acknowledgement } = pendingAttemptToReconcile;
+      if (acknowledgement) {
+        // A confirmed outcome never becomes a failed mutation just because the
+        // account replica has not caught up. A different run may proceed after
+        // this sync-only pull, without borrowing an old run's acknowledgement.
+        if (accountBeforeCheck.activeQuestId !== pendingAttemptToReconcile.challengeId
+          || accountBeforeCheck.activeQuestStartedAt !== pendingAttemptToReconcile.startedAt) {
+          pendingAttempt = null;
+          return { kind: "success", message: accountBeforeCheck.feedback };
+        }
+        if (matchesAcknowledgedReceipt(pendingAttemptToReconcile, accountBeforeCheck)) {
+          if (acknowledgement !== "completed" || accountBeforeCheck.activeQuestCompleted) pendingAttempt = null;
+          return { kind: "success", message: accountBeforeCheck.feedback };
+        }
+        if (accountBeforeCheck.activeQuestCompleted) pendingAttempt = null;
+        if (acknowledgement === "checked" && !accountBeforeCheck.activeQuestCompleted) {
+          // Keep the existing bounded sync-only step before a new deliberate
+          // check for a generic acknowledged outcome, never for a known pass.
+          pendingAttempt = null;
+          return { kind: "success", message: "Proof check acknowledged. No new proof result arrived. Pull down once more to retry the check." };
+        }
+        return { kind: "success", message: acknowledgementFallback(acknowledgement) };
+      }
       pendingAttempt = null;
       if (
         accountBeforeCheck.activeQuestId !== pendingAttemptToReconcile.challengeId
@@ -83,18 +125,31 @@ export function createMobileHomeProofRefreshCoordinator() {
       return { kind: "success", message: accountBeforeCheck.feedback };
     }
 
+    let acknowledgement: MobileSoloProofAcknowledgement;
+    const attempt = { challengeId, startedAt: accountBeforeCheck.activeQuestStartedAt, previousReceipt: accountBeforeCheck.latestReceipt, receiptIdentity };
     try {
-      await checkProof(challengeId);
-      pendingAttempt = null;
-      const account = await syncAccount();
-      return { kind: "success", message: account.feedback };
+      acknowledgement = validateMobileSoloProofAcknowledgement(await checkProof(challengeId), challengeId, "check");
     } catch {
-      pendingAttempt = { challengeId, receiptIdentity };
+      pendingAttempt = { ...attempt, acknowledgement: null };
       return {
         kind: "error",
         message: "Proof refresh didn’t finish. It may have reached the referee. Pull down again to sync before retrying.",
       };
     }
+
+    // The exact acknowledgement from the original action is known. Account sync may
+    // refine its display, but must never reverse or guess the original outcome.
+    const acknowledgedAttempt = { ...attempt, acknowledgement };
+    pendingAttempt = acknowledgedAttempt;
+    try {
+      const account = await syncAccount();
+      if (account.activeQuestId === challengeId && account.activeQuestStartedAt === attempt.startedAt && matchesAcknowledgedReceipt(acknowledgedAttempt, account)) {
+        if (acknowledgement !== "completed" || account.activeQuestCompleted) pendingAttempt = null;
+        return { kind: "success", message: account.feedback };
+      }
+      if (account.activeQuestId !== challengeId || account.activeQuestStartedAt !== attempt.startedAt || account.activeQuestCompleted) pendingAttempt = null;
+    } catch { /* The acknowledged proof remains known while account sync fails. */ }
+    return { kind: "success", message: acknowledgementFallback(acknowledgement) };
   };
 
   return {

@@ -1680,10 +1680,13 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     applyAccount(account);
     return {
       activeQuestId: account.activeQuest?.id ?? null,
+      activeQuestStartedAt: account.activeQuest?.startedAt ?? null,
       activeQuestCompleted: Boolean(account.activeQuest?.completed),
       latestReceipt: account.latestReceipt ? {
         id: account.latestReceipt.id,
         challengeId: account.latestReceipt.challengeId,
+        provider: account.latestReceipt.provider,
+        status: account.latestReceipt.status,
         checkedAt: account.latestReceipt.checkedAt,
       } : null,
       feedback: getCheckActionMessage(account.latestReceipt),
@@ -1696,7 +1699,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     checkProof: async (currentChallengeId) => {
       const sessionToken = await authBridge.getSessionToken();
       if (!sessionToken) throw new Error("The signed-in session is unavailable.");
-      await runMobileQuestAction({ sessionToken, action: "check", challengeId: currentChallengeId });
+      return runMobileQuestAction({ sessionToken, action: "check", challengeId: currentChallengeId });
     },
   }), [authBridge, homeProofRefreshCoordinator, syncAccountForProofRefresh]);
 

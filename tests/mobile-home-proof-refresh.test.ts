@@ -11,11 +11,20 @@ import {
 function activeSnapshot(overrides: Partial<MobileHomeProofRefreshSnapshot> = {}): MobileHomeProofRefreshSnapshot {
   return {
     activeQuestId: "finish-any-game",
+    activeQuestStartedAt: "2026-09-09T01:00:00.000Z",
     activeQuestCompleted: false,
     latestReceipt: null,
     feedback: "No qualifying game found yet.",
     ...overrides,
   };
+}
+
+const questId = "finish-any-game";
+function acknowledgement(completed = false, challengeId = questId) {
+  return { apiVersion: 1, authenticated: true, ok: true, action: "check", challengeId, message: completed ? "Quest completed." : "Latest-game check done." };
+}
+function receipt(status: string, checkedAt = "2026-09-09T02:00:01.000Z", challengeId = questId) {
+  return { id: `${challengeId}:lichess:${checkedAt}:0`, challengeId, provider: "lichess", status, checkedAt };
 }
 
 test("a suppressed Home proof result releases the refresh button", () => {
@@ -60,19 +69,121 @@ test("a rejected pull-to-refresh proof check resolves with safe retry guidance",
   assert.doesNotMatch(result.message, /provider|private|socket/i);
 });
 
+test("an acknowledged Home completion remains completed through failed, stale, contradictory or foreign post-check sync", async () => {
+  const old = receipt("failed", "2026-09-09T01:30:00.000Z");
+  const before = activeSnapshot({ latestReceipt: old, feedback: "That game did not match." });
+  for (const later of [
+    () => { throw new Error("offline replica fixture"); },
+    () => before,
+    () => activeSnapshot(),
+    () => activeSnapshot({ latestReceipt: receipt("failed"), feedback: "That game did not match." }),
+    () => activeSnapshot({ latestReceipt: receipt("passed", undefined, "foreign-quest"), feedback: "Another quest completed." }),
+    () => activeSnapshot({ latestReceipt: { ...receipt("passed"), id: "finish-any-game:lichess:submitted:2026-09-09T02:00:01.000Z" }, feedback: "Unrelated submitted game." }),
+  ]) {
+    const coordinator = createMobileHomeProofRefreshCoordinator();
+    let reads = 0;
+    let checks = 0;
+    const deps = {
+      challengeId: questId,
+      syncAccount: async () => ++reads === 1 ? before : later(),
+      checkProof: async () => { checks += 1; return acknowledgement(true); },
+    };
+    for (let pull = 0; pull < 3; pull++) {
+      assert.deepEqual(await coordinator.refresh(deps), { kind: "success", message: "Quest completed. Your proof is saved; refresh your account to view it." });
+    }
+    assert.equal(checks, 1, "known completion must not send a second check while its same run is unsynced");
+  }
+});
+
+test("an acknowledged Home outcome uses only a fresh receipt for its exact latest-game action and quest", async () => {
+  for (const [completed, status, feedback] of [
+    [true, "passed", "Quest completed. Your proof is ready."],
+    [false, "failed", "Your game did not match this Side Quest."],
+    [false, "pending", "Play a fresh public game."],
+  ] as const) {
+    const coordinator = createMobileHomeProofRefreshCoordinator();
+    let reads = 0;
+    const result = await coordinator.refresh({ challengeId: questId, checkProof: async () => acknowledgement(completed),
+      syncAccount: async () => ++reads === 1 ? activeSnapshot() : activeSnapshot({ activeQuestCompleted: completed, latestReceipt: receipt(status), feedback }) });
+    assert.deepEqual(result, { kind: "success", message: feedback });
+  }
+});
+
+test("a matching passed receipt with lagging incomplete active state does not admit a second Home proof check", async () => {
+  const coordinator = createMobileHomeProofRefreshCoordinator();
+  let current = activeSnapshot();
+  let checks = 0;
+  const deps = { challengeId: questId, syncAccount: async () => current, checkProof: async () => {
+    checks++;
+    current = activeSnapshot({ latestReceipt: receipt("passed"), feedback: "Quest completed. Your proof is ready." });
+    return acknowledgement(true);
+  } };
+  assert.match((await coordinator.refresh(deps))?.message ?? "", /Quest completed/);
+  assert.match((await coordinator.refresh(deps))?.message ?? "", /Quest completed/);
+  assert.equal(checks, 1);
+});
+
+test("a generic acknowledged Home check stays honest through a stale or contradictory replica and preserves the sync-only step", async () => {
+  for (const after of [activeSnapshot(), activeSnapshot({ latestReceipt: receipt("passed"), feedback: "Quest completed. Your proof is ready." })]) {
+    const coordinator = createMobileHomeProofRefreshCoordinator();
+    let reads = 0;
+    let checks = 0;
+    const deps = {
+      challengeId: questId,
+      syncAccount: async () => ++reads === 1 ? activeSnapshot() : after,
+      checkProof: async () => { checks++; return acknowledgement(); },
+    };
+    assert.deepEqual(await coordinator.refresh(deps), { kind: "success", message: "Proof check acknowledged. The latest result has not synced to your account yet. Refresh your account before checking again." });
+    assert.deepEqual(await coordinator.refresh(deps), { kind: "success", message: "Proof check acknowledged. No new proof result arrived. Pull down once more to retry the check." });
+    assert.equal(checks, 1);
+    await coordinator.refresh(deps);
+    assert.equal(checks, 2, "only a later explicit retry may check again for a generic acknowledgement");
+  }
+});
+
+test("malformed or mismatched Home ACK is uncertain, not a successful check or implicit second request", async () => {
+  for (const response of [null, { ...acknowledgement(true), ok: false }, { ...acknowledgement(true), authenticated: false }, { ...acknowledgement(true), action: "submit" }, acknowledgement(true, "other-quest"), { ...acknowledgement(true), message: "unexpected" }]) {
+    const coordinator = createMobileHomeProofRefreshCoordinator();
+    let reads = 0;
+    let checks = 0;
+    const deps = { challengeId: questId, syncAccount: async () => { reads++; return activeSnapshot(); }, checkProof: async () => { checks++; return response; } };
+    const result = await coordinator.refresh(deps);
+    assert.equal(result?.kind, "error");
+    assert.match(result?.message ?? "", /may have reached the referee/);
+    assert.equal(reads, 1);
+    assert.equal((await coordinator.refresh(deps))?.kind, "error");
+    assert.equal(checks, 1);
+  }
+});
+
+test("a known completed acknowledgement cannot block a deliberately restarted same-id run", async () => {
+  const coordinator = createMobileHomeProofRefreshCoordinator();
+  let current = activeSnapshot();
+  let checks = 0;
+  const deps = { challengeId: questId, syncAccount: async () => current, checkProof: async () => { checks++; return acknowledgement(true); } };
+  assert.match((await coordinator.refresh(deps))?.message ?? "", /Your proof is saved/);
+  current = activeSnapshot({ activeQuestStartedAt: "2026-09-09T03:00:00.000Z", feedback: "New run synced." });
+  assert.deepEqual(await coordinator.refresh(deps), { kind: "success", message: "New run synced." });
+  assert.equal(checks, 1);
+  await coordinator.refresh(deps);
+  assert.equal(checks, 2);
+});
+
 test("overlapping pull-to-refresh gestures share one proof mutation", async () => {
   const coordinator = createMobileHomeProofRefreshCoordinator();
   let checkCalls = 0;
+  let syncCalls = 0;
   let releaseCheck: (() => void) | undefined;
   const checkGate = new Promise<void>((resolve) => {
     releaseCheck = resolve;
   });
   const dependencies = {
     challengeId: "finish-any-game",
-    syncAccount: async () => activeSnapshot({ feedback: "Proof result synced." }),
+    syncAccount: async () => activeSnapshot({ feedback: "Proof result synced.", latestReceipt: ++syncCalls === 1 ? null : receipt("pending") }),
     checkProof: async () => {
       checkCalls += 1;
       await checkGate;
+      return acknowledgement();
     },
   };
 
@@ -95,7 +206,7 @@ test("retry syncs a timed-out server success without sending a second proof chec
     if (syncCalls === 1) return activeSnapshot();
     return activeSnapshot({
       activeQuestCompleted: true,
-      latestReceipt: { id: "receipt-success", challengeId: "finish-any-game", checkedAt: "2026-09-09T02:00:01.000Z" },
+      latestReceipt: receipt("passed"),
       feedback: "Quest completed. Your proof is ready.",
     });
   };
@@ -121,7 +232,7 @@ test("retry recognizes a new receipt despite server and device clock skew", asyn
     return syncCalls === 1
       ? activeSnapshot()
       : activeSnapshot({
-        latestReceipt: { id: "receipt-clock-skew", challengeId: "finish-any-game", checkedAt: "2026-09-09T01:59:59.000Z" },
+        latestReceipt: receipt("failed", "2026-09-09T01:59:59.000Z"),
         feedback: "That game did not match. Try another fresh public game.",
       });
   };
@@ -141,12 +252,14 @@ test("retry recognizes a new receipt despite server and device clock skew", asyn
 test("an ambiguous failure gets one sync-only pull before a later explicit retry", async () => {
   const coordinator = createMobileHomeProofRefreshCoordinator();
   let checkCalls = 0;
+  let syncCalls = 0;
   const dependencies = {
     challengeId: "finish-any-game",
-    syncAccount: async () => activeSnapshot({ feedback: "No new proof result yet." }),
+    syncAccount: async () => activeSnapshot({ feedback: "No new proof result yet.", latestReceipt: ++syncCalls >= 4 ? receipt("pending") : null }),
     checkProof: async () => {
       checkCalls += 1;
       if (checkCalls === 1) throw new Error("The response was lost.");
+      return acknowledgement();
     },
   };
 
@@ -249,6 +362,7 @@ test("leaving Home suppresses feedback from an in-flight refresh", async () => {
     checkProof: async () => {
       checkStarted?.();
       await checkGate;
+      return acknowledgement();
     },
   });
   await started;
@@ -271,7 +385,10 @@ test("the active native shell routes home pull-to-refresh through the coordinato
 
   assert.match(source, /createMobileHomeProofRefreshCoordinator/);
   assert.match(source, /homeProofRefreshCoordinator\.refresh\(\{/);
+  assert.match(source, /return runMobileQuestAction\(\{ sessionToken, action: "check", challengeId: currentChallengeId \}\)/);
   assert.match(source, /syncAccountForProofRefresh/);
+  assert.match(source, /activeQuestStartedAt: account\.activeQuest\?\.startedAt \?\? null/);
+  assert.match(source, /provider: account\.latestReceipt\.provider,\s*status: account\.latestReceipt\.status/);
   assert.match(source, /refreshFeedback: MobileHomeProofRefreshFeedback \| null/);
   assert.match(source, /accessibilityRole="alert"/);
   assert.match(source, /accessibilityLiveRegion="polite"/);
