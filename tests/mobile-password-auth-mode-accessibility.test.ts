@@ -20,7 +20,7 @@ test("native password account mode switch exposes contextual radio options", asy
   );
   assert.match(
     panel,
-    /<Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Create account" accessibilityState=\{\{ checked: mode === "sign-up" \}\}/,
+    /<Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Create account" accessibilityState=\{\{ checked: mode === "sign-up", disabled: busy \}\} disabled=\{busy\}/,
   );
 });
 
@@ -34,7 +34,7 @@ test("native password recovery remains inside the checked sign-in option", async
   assert.notEqual(panelEnd, -1);
   assert.match(
     panel,
-    /<Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Sign in" accessibilityState=\{\{ checked: mode === "sign-in" \|\| mode === "reset" \}\} style=\{\[styles\.passwordAuthModeButton, \(mode === "sign-in" \|\| mode === "reset"\) && styles\.passwordAuthModeButtonActive\]\}/,
+    /<Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Sign in" accessibilityState=\{\{ checked: mode === "sign-in" \|\| mode === "reset", disabled: busy \}\} disabled=\{busy\} style=\{\[styles\.passwordAuthModeButton, \(mode === "sign-in" \|\| mode === "reset"\) && styles\.passwordAuthModeButtonActive, busy && compactStyles\.disabledAction\]\}/,
   );
   assert.match(
     panel,

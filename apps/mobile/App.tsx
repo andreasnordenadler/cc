@@ -10856,6 +10856,7 @@ function PasswordAuthPanel({ authBridge, onAccountUpdated }: { authBridge: Mobil
   const [pendingResetIdentifier, setPendingResetIdentifier] = useState<string | null>(null);
   const [resetCodeVerified, setResetCodeVerified] = useState(false);
   const [busy, setBusy] = useState(false);
+  const requestInFlight = useRef(false);
   const { message, error, setMessage, setError } = useAccessibleActionFeedback();
   const passwordAuthAvailable = Boolean(authBridge.startPasswordSignIn && authBridge.startPasswordSignUp);
   const passwordResetAvailable = Boolean(authBridge.startPasswordReset && authBridge.verifyPasswordResetCode && authBridge.completePasswordReset);
@@ -10879,7 +10880,42 @@ function PasswordAuthPanel({ authBridge, onAccountUpdated }: { authBridge: Mobil
     setVerificationCode("");
   }
 
+  function choosePasswordMode(next: "sign-in" | "sign-up" | "reset") {
+    if (requestInFlight.current) return;
+    setMode(next);
+    resetVerificationState();
+    setPassword("");
+    setMessage(null);
+    setError(null);
+  }
+
+  function changeIdentifier(value: string) {
+    if (requestInFlight.current) return;
+    setIdentifier(value);
+    resetVerificationState();
+  }
+
+  function changePassword(value: string) {
+    if (requestInFlight.current) return;
+    setPassword(value);
+    if (mode !== "reset") resetVerificationState();
+  }
+
+  function changeVerificationCode(value: string) {
+    if (requestInFlight.current) return;
+    setVerificationCode(value);
+  }
+
   async function submitPasswordAuth() {
+    // Disable controls visually on the next render and fence callbacks already
+    // queued by native inputs or a second tap before that render commits.
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    try { await performPasswordAuth(); }
+    finally { requestInFlight.current = false; }
+  }
+
+  async function performPasswordAuth() {
     const cleanIdentifier = identifier.trim();
     if (mode === "reset") {
       if (!passwordResetAvailable) {
@@ -11022,34 +11058,34 @@ function PasswordAuthPanel({ authBridge, onAccountUpdated }: { authBridge: Mobil
   return (
     <View style={styles.passwordAuthPanel} accessibilityLabel="Username and password sign in">
       <View style={styles.passwordAuthModeRow} accessibilityRole="radiogroup" accessibilityLabel="Password account mode">
-        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Sign in" accessibilityState={{ checked: mode === "sign-in" || mode === "reset" }} style={[styles.passwordAuthModeButton, (mode === "sign-in" || mode === "reset") && styles.passwordAuthModeButtonActive]} onPress={() => { setMode("sign-in"); resetVerificationState(); setPassword(""); setMessage(null); setError(null); }}>
+        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Sign in" accessibilityState={{ checked: mode === "sign-in" || mode === "reset", disabled: busy }} disabled={busy} style={[styles.passwordAuthModeButton, (mode === "sign-in" || mode === "reset") && styles.passwordAuthModeButtonActive, busy && compactStyles.disabledAction]} onPress={() => choosePasswordMode("sign-in")}>
           <Text style={[styles.passwordAuthModeText, (mode === "sign-in" || mode === "reset") && styles.passwordAuthModeTextActive]}>Sign in</Text>
         </Pressable>
-        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Create account" accessibilityState={{ checked: mode === "sign-up" }} style={[styles.passwordAuthModeButton, mode === "sign-up" && styles.passwordAuthModeButtonActive]} onPress={() => { setMode("sign-up"); resetVerificationState(); setPassword(""); setMessage(null); setError(null); }}>
+        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Create account" accessibilityState={{ checked: mode === "sign-up", disabled: busy }} disabled={busy} style={[styles.passwordAuthModeButton, mode === "sign-up" && styles.passwordAuthModeButtonActive, busy && compactStyles.disabledAction]} onPress={() => choosePasswordMode("sign-up")}>
           <Text style={[styles.passwordAuthModeText, mode === "sign-up" && styles.passwordAuthModeTextActive]}>Create</Text>
         </Pressable>
       </View>
       <View style={styles.inputStack}>
         <Text style={styles.inputLabel}>{mode === "reset" ? "Account email address" : "Email or username"}</Text>
-        <TextInput {...passwordAuthFieldSemantics.identifier} value={identifier} placeholder="you@example.com" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!waitingForVerification && !waitingForSignInSecondFactor && !waitingForResetCode} keyboardType="email-address" style={styles.textInput} onChangeText={(value) => { setIdentifier(value); resetVerificationState(); }} />
+        <TextInput {...passwordAuthFieldSemantics.identifier} value={identifier} placeholder="you@example.com" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!busy && !waitingForVerification && !waitingForSignInSecondFactor && !waitingForResetCode} keyboardType="email-address" style={styles.textInput} onChangeText={changeIdentifier} />
       </View>
       {(mode !== "reset" || resetCodeVerified) && !waitingForSignInSecondFactor ? (
         <View style={styles.inputStack}>
           <Text style={styles.inputLabel}>{mode === "reset" ? "New password" : "Password"}</Text>
-          <TextInput {...passwordAuthFieldSemantics.password} value={password} placeholder="At least 8 characters" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!waitingForVerification} secureTextEntry style={styles.textInput} onChangeText={(value) => { setPassword(value); if (mode !== "reset") resetVerificationState(); }} />
+          <TextInput {...passwordAuthFieldSemantics.password} value={password} placeholder="At least 8 characters" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!busy && !waitingForVerification} secureTextEntry style={styles.textInput} onChangeText={changePassword} />
         </View>
       ) : null}
       {waitingForVerification || waitingForSignInSecondFactor || (waitingForResetCode && !resetCodeVerified) ? (
         <View style={styles.inputStack}>
           <Text style={styles.inputLabel}>Verification code</Text>
-          <TextInput {...passwordAuthFieldSemantics.verificationCode} value={verificationCode} placeholder="6-digit email code" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} keyboardType="number-pad" style={styles.textInput} onChangeText={setVerificationCode} />
+          <TextInput {...passwordAuthFieldSemantics.verificationCode} value={verificationCode} placeholder="6-digit email code" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!busy} keyboardType="number-pad" style={styles.textInput} onChangeText={changeVerificationCode} />
         </View>
       ) : null}
       <Pressable accessibilityRole="button" accessibilityLabel={submitLabel} accessibilityState={{ disabled: busy || (mode === "reset" ? !passwordResetAvailable : !passwordAuthAvailable) }} style={[styles.secondaryButtonWide, (busy || (mode === "reset" ? !passwordResetAvailable : !passwordAuthAvailable)) && compactStyles.disabledAction]} disabled={busy || (mode === "reset" ? !passwordResetAvailable : !passwordAuthAvailable)} onPress={() => void submitPasswordAuth()}>
         <Text style={styles.secondaryButtonText}>{busy ? "Working..." : submitLabel}</Text>
       </Pressable>
       {mode === "sign-in" ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Forgot password?" onPress={() => { setMode("reset"); resetVerificationState(); setPassword(""); setMessage(null); setError(null); }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Forgot password?" accessibilityState={{ disabled: busy }} disabled={busy} style={busy ? compactStyles.disabledAction : undefined} onPress={() => choosePasswordMode("reset")}>
           <Text style={styles.microcopy}>Forgot password?</Text>
         </Pressable>
       ) : null}
