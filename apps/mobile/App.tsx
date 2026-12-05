@@ -6773,15 +6773,25 @@ function AccountTrackerDashboard({ bootstrap, account, authBridge, onSelectTab, 
       });
       setDeleteConfirmation("");
       setShowDeleteAccount(false);
+      const accountDeletedMessage = signedOut
+        ? "Your account was deleted and you have been signed out."
+        : "Your account was deleted. Sign-out cleanup did not finish; close and reopen the app.";
+      // The deletion endpoint removes the SQC/Clerk account, but does not
+      // revoke Apple's separate authorization. Provider is not needed here.
+      const appleRevocationHelp = "https://support.apple.com/en-us/102571";
       Alert.alert(
         "Account deleted",
-        signedOut
-          ? "Your account was deleted and you have been signed out."
-          : "Your account was deleted. Sign-out cleanup did not finish; close and reopen the app.",
+        `${accountDeletedMessage}\n\nIf you used Sign in with Apple, we did not automatically revoke Apple’s separate app authorization. To remove it, open Apple Account settings (Settings → your name on iPhone or iPad), select Sign in with Apple, choose Side Quest Chess, and stop using Sign in with Apple for this app. This is separate from account deletion.`,
+        [
+          { text: "Apple’s instructions", onPress: () => void Linking.openURL(appleRevocationHelp).catch(() => {
+            Alert.alert("Apple’s instructions", `Open this Apple Support page in your browser: ${appleRevocationHelp}`);
+          }) },
+          { text: "OK" },
+        ],
       );
       onSelectTab("home");
     } catch (caught) {
-      Alert.alert("Account not deleted", caught instanceof Error ? caught.message : "Please try again.");
+      Alert.alert("Account deletion not confirmed", caught instanceof Error ? caught.message : "Please try again.");
     } finally {
       setDeletingAccount(false);
     }

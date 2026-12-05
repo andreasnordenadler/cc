@@ -44,6 +44,18 @@ test("mobile account deletion exposes the server safe error", async () => {
   }
 });
 
+test("mobile account deletion requires the exact successful route acknowledgement", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const payload of [null, { ok: true }, { ok: false, code: "account_deleted" }, { ok: true, code: "confirmation_required" }]) {
+      globalThis.fetch = async () => Response.json(payload);
+      await assert.rejects(deleteMobileAccount({ sessionToken: "fixture-only", confirmation: DELETE_ACCOUNT_CONFIRMATION }), /could not be confirmed/);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("mobile account deletion success copy does not promise deletion beyond the documented retention scope", async () => {
   const source = await readFile(new URL("../apps/mobile/App.tsx", import.meta.url), "utf8");
 

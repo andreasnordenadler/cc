@@ -131,7 +131,10 @@ export async function deleteMobileAccount({
   const result = await readMobileJson<MobileAccountDeletionResponse>(response, "account deletion");
 
   if (!response.ok) {
-    throw new Error(result.message || `Side Quest Chess account deletion failed: ${response.status}`);
+    throw new Error(result?.message || `Side Quest Chess account deletion failed: ${response.status}`);
+  }
+  if (result?.ok !== true || result.code !== "account_deleted") {
+    throw new Error("Account deletion could not be confirmed. Check your account before trying again.");
   }
 
   return result;
