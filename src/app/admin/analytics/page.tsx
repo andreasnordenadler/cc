@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { getAnalyticsStore, getSupportMessages, isAdminAnalyticsViewer, type SQCSupportMessage, type SQCAnalyticsDeviceType, type SQCAnalyticsEvent } from "@/lib/analytics";
 import { getStoredGroupQuests, type ServerGroupQuest } from "@/lib/groupquests";
 import { getChallengeAttempts, getChallengeProgress, getChessComUsername, getLichessUsername, getPreferredRunnerName, type ChallengeAttempt, type UserMetadataRecord } from "@/lib/user-metadata";
+import { buildModerationReportQueue } from "@/lib/moderation-report-queue";
+import AdminModerationQueue from "@/components/admin-moderation-queue";
 
 export const metadata: Metadata = {
   title: "Analytics · Side Quest Chess",
@@ -88,11 +90,14 @@ type MultiplayerQuestRow = {
   hostEmail: string;
 };
 
-export default async function AdminAnalyticsPage() {
+export default async function AdminAnalyticsPage({ searchParams }: { searchParams: Promise<{ reportPage?: string | string[] }> }) {
   const authState = await auth();
   const viewer = await currentUser().catch(() => null);
   const claimEmail = getEmailFromClaims(authState.sessionClaims);
-  const canView = isAdminAnalyticsViewer(viewer) || isAllowedAdminEmail(claimEmail);
+  // The richer safety-report data requires the same resolved admin identity
+  // used for protected support replies; the analytics read fallback is not used.
+  const canReviewReports = isAdminAnalyticsViewer(viewer);
+  const canView = canReviewReports || isAllowedAdminEmail(claimEmail);
 
   if (!canView) {
     return (
@@ -119,6 +124,7 @@ export default async function AdminAnalyticsPage() {
     users.push(...page.data);
     if (page.data.length < 100) break;
   }
+  const moderationReports = canReviewReports ? buildModerationReportQueue(users, (await searchParams).reportPage) : null;
   const rows: AnalyticsUserRow[] = users.map((user) => {
     const store = getAnalyticsStore(user.privateMetadata);
     const publicMetadata = user.publicMetadata as UserMetadataRecord;
@@ -239,6 +245,8 @@ export default async function AdminAnalyticsPage() {
             <Fact label="Profile saves (min.)" value={String(retainedEventCount("profile_saved"))} />
           </div>
         </section>
+
+        {moderationReports ? <AdminModerationQueue queue={moderationReports} /> : null}
 
         <section className="mission-card">
           <div className="section-head">

@@ -30,6 +30,7 @@ export function getCommunitySoloPickState({ questId, signedIn, activeQuestId, de
   const href = getCommunitySoloDetailHref(questId, requestedDetailHref);
   if (!signedIn) return { kind: "signed-out" as const, href: signInPath(href), label: "Sign in" };
   if (activeQuestId === questId) return { kind: "active" as const, href, label: "Active Side Quest" };
+  if (activeQuestId) return { kind: "switch" as const, label: "Pick this Side Quest" };
   return { kind: "pick" as const, label: "Pick this Side Quest" };
 }
 

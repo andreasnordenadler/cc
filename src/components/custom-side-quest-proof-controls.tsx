@@ -107,19 +107,26 @@ export default function CustomSideQuestProofControls({
       return;
     }
     setBusy(action); setMessage(""); setError(false);
+    const unconfirmed = "Could not confirm this Side Quest update. Reconnect if needed, then refresh this page to see any saved result before trying again.";
     try {
       const response = await fetch("/api/mobile/quest", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-      const result = await response.json().catch(() => null) as { message?: string } | null;
-      if (!response.ok) throw new Error(result?.message ?? "Could not update this proof run.");
-      setMessage(result?.message ?? (action === "start" ? "Side Quest started." : action === "check" ? "Latest game checked." : action === "submit" ? "Submitted game checked." : action === "reset" ? "Completed quest reset." : "Side Quest deactivated."));
+      const result = await response.json().catch(() => null) as { ok?: unknown; message?: unknown } | null;
+      const serverMessage = typeof result?.message === "string" && result.message.trim() ? result.message : null;
+      if (!response.ok || result?.ok !== true) {
+        setError(true);
+        setMessage(!response.ok && serverMessage ? serverMessage : unconfirmed);
+        setBusy("");
+        return;
+      }
+      setMessage(serverMessage ?? (action === "start" ? "Side Quest started." : action === "check" ? "Latest game checked." : action === "submit" ? "Submitted game checked." : action === "reset" ? "Completed quest reset." : "Side Quest deactivated."));
       window.location.reload();
-    } catch (caught) {
+    } catch {
       setError(true);
-      setMessage(caught instanceof Error ? caught.message : "Could not update this proof run.");
+      setMessage(unconfirmed);
       setBusy("");
     }
   }

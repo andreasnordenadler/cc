@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/alt-text, @typescript-eslint/no-unused-vars, @typescript-eslint/no-require-imports */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ClerkProvider, useAuth, useClerk, useSSO, useSignIn, useSignUp, useUser } from "@clerk/clerk-expo";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
@@ -17,7 +17,7 @@ import {
   Animated,
   BackHandler,
   Easing,
-  findNodeHandle,
+  findNodeHandle as findNativeNodeHandle,
   Image,
   Linking,
   Modal,
@@ -48,39 +48,60 @@ import { completeMultiplayerCreateTransition, consumeMultiplayerCreateIntent, in
 import { findSignedOutPublicMultiplayerQuest, getSignedOutPublicMultiplayerCatalog } from "./src/multiplayer/publicCatalog";
 import { finalizeMobileAccountDeletion } from "./src/account/finalizeMobileAccountDeletion";
 import { createMobileSessionGuard, loadMobileAccount } from "./src/account/loadMobileAccount";
+import { createMobileAccountStartupCoordinator } from "./src/account/mobileAccountStartup";
+import { createAccountSoloStartConfirmation } from "./src/account/accountSoloStartConfirmation";
 import { clerkPublishableKey, clerkTokenCache, isClerkMobileAuthConfigured } from "./src/auth/clerk";
 import { shouldExposeAppleSignIn } from "./src/auth/appleSignInReadiness";
 import { completeAppleSignIn } from "./src/auth/completeAppleSignIn";
 import { startNativeAppleSignIn } from "./src/auth/startNativeAppleSignIn";
 import { isFacebookSignInEnabled } from "./src/auth/isFacebookSignInEnabled";
 import { completeSocialSignIn, socialSignInErrorMessage } from "./src/auth/completeSocialSignIn";
+import { appleAuthSupportReference, type AppleAuthDiagnostic } from "./src/auth/appleAuthDiagnostics";
 import { isAppleSignInCancellation, runAppleSignInWithOAuthFallback } from "./src/auth/runAppleSignInWithOAuthFallback";
 import { completeMobilePasswordReset, prepareMobilePasswordReset, verifyMobilePasswordResetCode as verifyMobilePasswordResetCodeWithClerk } from "./src/auth/mobilePasswordReset";
 import { continueMobilePasswordSignInSecondFactor, startMobilePasswordSignIn } from "./src/auth/mobilePasswordSignIn";
 import { getAppRowInteraction } from "./src/accessibility/appRowInteraction";
 import { getMobileActionFeedbackAnnouncement } from "./src/accessibility/actionFeedbackAnnouncement";
+import { createModalProofFeedbackSession } from "./src/accessibility/modalProofFeedbackSession";
 import { getCustomConditionMutationFeedback, getCustomConditionSaveFeedback, getNextCustomConditionFeedbackRevision } from "./src/accessibility/customConditionMutationFeedback";
+import { confirmedMobileCustomBuilderSave, MOBILE_CUSTOM_BUILDER_UNCONFIRMED } from "./src/custom/mobileCustomBuilderSave";
 import { createDateTimePickerModalSessionController, handleNativeDateTimePickerChange } from "./src/accessibility/dateTimePickerModalSession";
 import { createModalAccessibilityController } from "./src/accessibility/modalAccessibility";
 import { getPasswordAuthFieldSemantics } from "./src/accessibility/passwordAuthFieldSemantics";
 import { createLiveProgrammaticScrollPreference, createReducedMotionPreferenceController, shouldAnimateRefreshIcon } from "./src/accessibility/reducedMotionPreference";
 import { OFFLINE_MOBILE_BOOTSTRAP } from "./src/data/offlineBootstrap";
+import { GuestSoloProvider, GuestSoloSummary, GuestOfficialSoloCard, useGuestSolo } from "./src/guest/GuestSoloUI";
+import { projectGuestSoloCatalogueProgress } from "./src/guest/guestSoloCatalogueProgress";
+import { resolveMobileSoloMode } from "./src/guest/soloPresentationMode";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
-import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
+import { getTodayDashboardLayout, MOBILE_CONTENT_HORIZONTAL_PADDING, TODAY_DASHBOARD_MAX_WIDTH, TODAY_DASHBOARD_PANE_GAP } from "./src/layout/todayDashboardLayout";
+import { catalogDetailId, catalogPreviewId, dismissCatalogPreview, getQuestCatalogLayout, previewCatalogQuest, QUEST_CATALOG_PANE_GAP, questCatalogPreviewOffset, shouldShowCompactCatalogPreview, transitionCatalogDetail, type QuestCatalogSelection } from "./src/layout/questCatalogLayout";
+import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
 import { buildLatestGameNotice } from "./src/home/latestGameNotice";
 import { describeMobileBoard, describeMobileBoardSquare } from "./src/proof/mobileBoardAccessibility";
+import { resolveMobileSoloProofFeedback } from "./src/proof/mobileSoloProofFeedback";
 import { shouldUseDevTrackerPreview } from "./src/preview/devTrackerPreview";
 import { createMobileCommunityCreatorReportSubmitter } from "./src/reports/communityCreatorReport";
 import { canReportCommunityMultiplayerQuest, createMobileCommunityReportSubmitter } from "./src/reports/communityMultiplayerReport";
 import { buildMobileSupportMessage, canComposeMobileSupportMessage } from "./src/support/buildMobileSupportMessage";
 import { buildMobileSupportEmailUrl } from "./src/support/mobileSupportContact";
+import { confirmedMobileSupportReceipt, MobileSupportRefusal, MOBILE_SUPPORT_UNCONFIRMED } from "./src/support/mobileSupportSubmission";
 import { getMobileCandidateIdentity as resolveMobileCandidateIdentity, type MobileCandidateConfig } from "./src/support/mobileCandidateIdentity";
 import type { MobileAccountResponse, MobileAccountState, MobileBootstrap, MobileChallenge, MobileCustomSideQuest, MobileGroupQuestParticipantRow, MobileGroupQuestSummary, MobileSupportMessage } from "./src/types/sqc";
 
 type AppTab = "home" | "sideQuests" | "multiplayerSideQuests" | "officialLeaderboards" | "coatOfArms" | "account";
 type SideQuestCatalogIntent = "official" | "community-discover" | "my-custom" | "create-custom";
 type ChessAccountProvider = "lichess" | "chesscom";
+
+// Infer the mounted native instance from its component: this works in both
+// SDK 54's class-based declarations and the newer generated Strict TS API.
+type PressableRef = ComponentRef<typeof Pressable>;
+
+function findNodeHandle(target: PressableRef | null): number | null {
+  // The generated API also permits undefined when a target is unavailable.
+  return findNativeNodeHandle(target) ?? null;
+}
 
 type HelpTopic = "activeSolo" | "solo" | "proof" | "coat" | "multiplayerDetail" | "multiplayer" | "accounts";
 
@@ -356,13 +377,13 @@ function ActiveQuestEmptyMiniBoard() {
   );
 }
 
-function useActiveQuestSummaryLayout() {
+function useActiveQuestSummaryLayout(summaryWidth?: number) {
   const { width, fontScale } = useWindowDimensions();
-  return shouldStackActiveQuestSummary({ width, fontScale });
+  return shouldStackActiveQuestSummary({ width: summaryWidth ?? width, fontScale });
 }
 
-function ActiveQuestNoGameSummary({ goal, pickedLabel, latestCheckLabel, statusLabel }: { goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string }) {
-  const stackSummary = useActiveQuestSummaryLayout();
+function ActiveQuestNoGameSummary({ goal, pickedLabel, latestCheckLabel, statusLabel, summaryWidth }: { goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string; summaryWidth?: number }) {
+  const stackSummary = useActiveQuestSummaryLayout(summaryWidth);
   return (
     <View style={[compactStyles.currentEmptyBoardPanel, stackSummary && compactStyles.currentSummaryPanelStacked]}>
       <ActiveQuestEmptyMiniBoard />
@@ -378,8 +399,8 @@ function ActiveQuestNoGameSummary({ goal, pickedLabel, latestCheckLabel, statusL
 }
 
 
-function ActiveQuestMiniProofBoard({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string }) {
-  const stackSummary = useActiveQuestSummaryLayout();
+function ActiveQuestMiniProofBoard({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel, summaryWidth }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string; summaryWidth?: number }) {
+  const stackSummary = useActiveQuestSummaryLayout(summaryWidth);
   const orientation = mobileBoardOrientation(receipt?.playerColor ?? receipt?.failureDiagnostic?.playerColor);
   const board = parseMobileFenBoard(receipt?.finalPositionFen, receipt?.lastMoveUci ?? undefined, orientation);
 
@@ -406,8 +427,8 @@ function ActiveQuestMiniProofBoard({ receipt, goal, pickedLabel, latestCheckLabe
   );
 }
 
-function ActiveQuestFailureSummary({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string }) {
-  const stackSummary = useActiveQuestSummaryLayout();
+function ActiveQuestFailureSummary({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel, summaryWidth }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string; summaryWidth?: number }) {
+  const stackSummary = useActiveQuestSummaryLayout(summaryWidth);
   const failureText = getReceiptFailureText(receipt);
   if (!failureText) return null;
 
@@ -1325,6 +1346,7 @@ const TABS: Array<
 export default function App() {
   return (
     <SafeAreaProvider>
+      <GuestSoloProvider>
       {isClerkMobileAuthConfigured() ? (
         <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={clerkTokenCache} experimental={{ rethrowOfflineNetworkErrors: true }}>
           <ClerkMobileShell />
@@ -1332,6 +1354,7 @@ export default function App() {
       ) : (
         <MobileShell authBridge={signedOutAuthBridge} />
       )}
+      </GuestSoloProvider>
     </SafeAreaProvider>
   );
 }
@@ -1386,6 +1409,12 @@ function ClerkMobileShell() {
   const startGoogleSignIn = useCallback(() => startSocialSignIn("oauth_google"), [startSocialSignIn]);
   const startFacebookSignIn = useCallback(() => startSocialSignIn("oauth_facebook"), [startSocialSignIn]);
   const startAppleSignIn = useCallback(async () => {
+    // Attempt-local and memory-only; no provider payload, identifiers or telemetry.
+    const appleDiagnostics: AppleAuthDiagnostic[] = [];
+    const reportAppleDiagnostic = (event: AppleAuthDiagnostic) => {
+      appleDiagnostics.push(event);
+      if (appleDiagnostics.length > 24) appleDiagnostics.shift();
+    };
     try {
       if (!signInLoaded || !signUpLoaded) {
         throw new Error("Sign-in is still loading. Try again in a moment.");
@@ -1402,6 +1431,7 @@ function ClerkMobileShell() {
           createSignIn: (params) => signIn.create(params),
           createSignUp: (params) => signUp.create(params),
           setActive: setSignInActive ?? setSignUpActive,
+          onDiagnostic: reportAppleDiagnostic,
         }),
         completeNative: completeAppleSignIn,
         startOAuth: () => startSSOFlow({
@@ -1409,10 +1439,11 @@ function ClerkMobileShell() {
           redirectUrl: mobileOAuthRedirectUrl,
         }),
         completeOAuth: completeSocialSignIn,
+        onDiagnostic: reportAppleDiagnostic,
       });
     } catch (caught) {
       if (isAppleSignInCancellation(caught)) return;
-      Alert.alert("Sign-in error", socialSignInErrorMessage(caught));
+      Alert.alert("Sign-in error", `${socialSignInErrorMessage(caught)}\n\n${appleAuthSupportReference(appleDiagnostics)}`);
     }
   }, [setSignInActive, setSignUpActive, signIn, signInLoaded, signUp, signUpLoaded, startSSOFlow]);
 
@@ -1558,7 +1589,7 @@ const signedOutAuthBridge: MobileAuthBridge = {
 
 function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
   const insets = useSafeAreaInsets();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [programmaticScrollPreference] = useState(() => createLiveProgrammaticScrollPreference(true));
   const [scrollState, setScrollState] = useState({ y: 0, viewportHeight: 0, contentHeight: 0 });
   const [multiplayerCreateIntent, setMultiplayerCreateIntent] = useState(initialMultiplayerCreateIntent);
@@ -1580,6 +1611,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     catalogNotice: null,
   });
   const [homeProofRefreshCoordinator] = useState(createMobileHomeProofRefreshCoordinator);
+  const [startupAccountLoad] = useState(createMobileAccountStartupCoordinator<MobileAccountResponse>);
 
   useEffect(() => createReducedMotionPreferenceController({
     getInitialValue: () => AccessibilityInfo.isReduceMotionEnabled(),
@@ -1625,17 +1657,24 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     }
   }, []);
 
-  const loadAccount = useCallback(() => loadMobileAccount({
+  const applyAccount = useCallback((account: MobileAccountResponse) => {
+    if (isAuthenticatedAccount(account)) startupAccountLoad.stop();
+    setShell((current) => ({ ...current, account }));
+  }, [startupAccountLoad]);
+
+  const loadScopedAccount = useCallback((isCurrent = authBridge.isSessionCurrent) => loadMobileAccount({
     isLoaded: authBridge.isLoaded,
     isSignedIn: authBridge.isSignedIn,
-    isCurrent: authBridge.isSessionCurrent,
+    isCurrent,
     getSessionToken: authBridge.getSessionToken,
     fetchAccount: fetchMobileAccountState,
-    applyAccount: (account) => setShell((current) => ({ ...current, account })),
+    applyAccount,
     applyFallback: () => setShell((current) => ({ ...current, account: MOBILE_ACCOUNT_FALLBACK })),
     applySignedInFallback: () => setShell((current) => ({ ...current, account: current.account ?? MOBILE_ACCOUNT_FALLBACK })),
     fallbackAccount: MOBILE_ACCOUNT_FALLBACK,
-  }), [authBridge.getSessionToken, authBridge.isLoaded, authBridge.isSignedIn, authBridge.isSessionCurrent]);
+  }), [applyAccount, authBridge.getSessionToken, authBridge.isLoaded, authBridge.isSignedIn, authBridge.isSessionCurrent]);
+
+  const loadAccount = useCallback(() => loadScopedAccount(), [loadScopedAccount]);
 
   const syncAccountForProofRefresh = useCallback(async (): Promise<MobileHomeProofRefreshSnapshot> => {
     if (!authBridge.isLoaded || !authBridge.isSignedIn) {
@@ -1649,18 +1688,21 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     }
     if (!isAuthenticatedAccount(account)) throw new Error("The signed-in account could not be synced.");
 
-    setShell((current) => ({ ...current, account }));
+    applyAccount(account);
     return {
       activeQuestId: account.activeQuest?.id ?? null,
+      activeQuestStartedAt: account.activeQuest?.startedAt ?? null,
       activeQuestCompleted: Boolean(account.activeQuest?.completed),
       latestReceipt: account.latestReceipt ? {
         id: account.latestReceipt.id,
         challengeId: account.latestReceipt.challengeId,
+        provider: account.latestReceipt.provider,
+        status: account.latestReceipt.status,
         checkedAt: account.latestReceipt.checkedAt,
       } : null,
       feedback: getCheckActionMessage(account.latestReceipt),
     };
-  }, [authBridge]);
+  }, [applyAccount, authBridge]);
 
   const refreshActiveHomeProof = useCallback((challengeId: string) => homeProofRefreshCoordinator.refresh({
     challengeId,
@@ -1668,7 +1710,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     checkProof: async (currentChallengeId) => {
       const sessionToken = await authBridge.getSessionToken();
       if (!sessionToken) throw new Error("The signed-in session is unavailable.");
-      await runMobileQuestAction({ sessionToken, action: "check", challengeId: currentChallengeId });
+      return runMobileQuestAction({ sessionToken, action: "check", challengeId: currentChallengeId });
     },
   }), [authBridge, homeProofRefreshCoordinator, syncAccountForProofRefresh]);
 
@@ -1709,19 +1751,12 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     return () => clearTimeout(bootstrapTimer);
   }, [loadBootstrap]);
 
-  useEffect(() => {
-    const accountTimer = setTimeout(() => void loadAccount(), 0);
-    return () => clearTimeout(accountTimer);
-  }, [loadAccount]);
-
-  useEffect(() => {
-    if (!authBridge.isLoaded || !authBridge.isSignedIn || isAuthenticatedAccount(shell.account)) {
-      return;
-    }
-
-    const retryTimers = [400, 1100, 2500, 4500].map((delay) => setTimeout(() => void loadAccount(), delay));
-    return () => retryTimers.forEach(clearTimeout);
-  }, [authBridge.isLoaded, authBridge.isSignedIn, loadAccount, shell.account]);
+  useEffect(() => startupAccountLoad.start({
+    loadAccount: loadScopedAccount,
+    isAuthenticated: isAuthenticatedAccount,
+    shouldRetry: authBridge.isLoaded && authBridge.isSignedIn,
+    isSessionCurrent: authBridge.isSessionCurrent,
+  }), [authBridge.isLoaded, authBridge.isSignedIn, authBridge.isSessionCurrent, loadScopedAccount, startupAccountLoad]);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -1808,7 +1843,8 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} translucent={false} />
+      {/* SDK 54's native Android status bar theme already configures the dark background and non-translucent mode. */}
+      <StatusBar barStyle="light-content" />
       <GradientBackdrop challenge={activeBackdropChallenge} />
       <View pointerEvents="none" style={styles.appWatermarkFrame}>
         <Image source={{ uri: absoluteAssetUrl("/sqc-logo-v11.png") }} style={styles.appWatermarkImage} resizeMode="contain" />
@@ -1854,6 +1890,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
               catalogMode={shell.catalogMode}
               selectedChallenge={selectedChallenge}
               account={displayAccount}
+              soloAccount={shell.account}
               authBridge={authBridge}
               onSelectChallenge={selectChallenge}
               pendingSideQuestDetailId={shell.pendingSideQuestDetailId}
@@ -1873,6 +1910,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
               onRefreshActiveProof={refreshActiveHomeProof}
               homeProofRefreshFeedback={shell.refreshFeedback}
               onAccountUpdated={loadAccount}
+              scrollOffsetY={scrollState.y}
               onScrollToY={(y, animated = true) => scrollViewRef.current?.scrollTo({ y, animated: programmaticScrollPreference.shouldAnimate(animated) })}
             />
           </>
@@ -1907,8 +1945,8 @@ function FixedScreenCloseButton({ label, onPress, top }: { label: string; onPres
 
 function GlobalHamburgerMenu({ activeTab, account, onSelectTab, onOpenMultiplayerCreate, onOpenCustomSideQuests, onOpenCustomSideQuestCreate, onOpenSupport }: { activeTab: AppTab; account: MobileAccountResponse | null; onSelectTab: (tab: AppTab) => void; onOpenMultiplayerCreate: () => void; onOpenCustomSideQuests: () => void; onOpenCustomSideQuestCreate?: () => void; onOpenSupport: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuTriggerRef = useRef<View>(null);
-  const firstMenuItemRef = useRef<View>(null);
+  const menuTriggerRef = useRef<PressableRef>(null);
+  const firstMenuItemRef = useRef<PressableRef>(null);
   const restoreMenuTriggerFocusRef = useRef(false);
   const restoreMenuTriggerFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const insets = useSafeAreaInsets();
@@ -2092,6 +2130,7 @@ function TodayDashboard({
   onOpenMultiplayerCreate,
   onOpenSupport,
   onSelectChallenge,
+  onOpenChallengeDetail,
   onRefreshActiveProof,
   homeProofRefreshFeedback,
   onAccountUpdated,
@@ -2103,11 +2142,17 @@ function TodayDashboard({
   onOpenMultiplayerCreate: () => void;
   onOpenSupport: () => void;
   onSelectChallenge: (challengeId: string, nextTab?: AppTab) => void;
+  onOpenChallengeDetail: (challengeId: string) => void;
   onRefreshActiveProof: (challengeId: string) => Promise<MobileHomeProofRefreshFeedback | null>;
   homeProofRefreshFeedback: MobileHomeProofRefreshFeedback | null;
   onAccountUpdated: AccountUpdatedCallback;
 }) {
-  const signedIn = isAuthenticatedAccount(account) ? account : null;
+  const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const homeLayout = getTodayDashboardLayout({ width, fontScale, safeLeft: insets.left, safeRight: insets.right });
+  const wideHome = homeLayout.mode === "two-pane";
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const latestReceipt = signedIn?.latestReceipt;
   const latestGameNotice = buildLatestGameNotice(signedIn?.latestGameVisibility);
   const activeOfficialChallenge = signedIn?.activeQuest?.id ? bootstrap.challenges.find((challenge) => challenge.id === signedIn.activeQuest?.id) ?? null : null;
@@ -2146,7 +2191,7 @@ function TodayDashboard({
   const [showAllTrophyCabinet, setShowAllTrophyCabinet] = useState(false);
   const visibleActiveMultiplayer = showAllActiveMultiplayer ? activeMultiplayer : activeMultiplayer.slice(0, 5);
   const [completedProofId, setCompletedProofId] = useState<string | null>(null);
-  const completedProofCloseButtonRef = useRef<View>(null);
+  const completedProofCloseButtonRef = useRef<PressableRef>(null);
   const [celebrationUnlock, setCelebrationUnlock] = useState<CompletionCelebrationUnlock | null>(null);
   const celebratedCompletionIds = useRef<Set<string>>(new Set());
   const previousCompletedIdsRef = useRef<Set<string> | null>(null);
@@ -2254,16 +2299,21 @@ function TodayDashboard({
     if (!signedIn?.activeQuest?.id || signedIn.activeQuest.completed) return;
     if (!authBridge.isSignedIn) {
       onAccountUpdated();
-      setActionState({ busy: false, message: "Updated account state.", error: null });
-      return;
+      const feedback = { busy: false, message: "Updated account state.", error: null };
+      setActionState(feedback);
+      return feedback;
     }
 
     setActionState({ busy: true, message: null, error: null });
     try {
       const result = await onRefreshActiveProof(signedIn.activeQuest.id);
-      setActionState(toMobileHomeProofRefreshActionState(result));
+      const feedback = toMobileHomeProofRefreshActionState(result);
+      setActionState(feedback);
+      return feedback;
     } catch (caught) {
-      setActionState({ busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." });
+      const feedback = { busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." };
+      setActionState(feedback);
+      return feedback;
     }
   }
 
@@ -2321,20 +2371,26 @@ function TodayDashboard({
           <Image source={SQC_GENERIC_COAT_GLOW_ASSET} style={compactStyles.freshGuestCoatGlow} resizeMode="contain" />
           <Image source={SQC_COAT_OF_ARMS_ASSET} style={compactStyles.freshGuestCoat} resizeMode="contain" />
         </View>
-        <View style={compactStyles.freshPanelCentered}>
-          <Text accessibilityRole="header" style={[compactStyles.freshSectionTitle, compactStyles.centerText]}>Sign in to continue.</Text>
-          <Text style={[compactStyles.freshBody, compactStyles.centerText]}>Chess, but with stupidly hard side quests — solo or multiplayer. Browse the live boards first; sign in when you want Side Quest Chess to save progress, verify proof, or join a table.</Text>
+        <View style={[compactStyles.freshPanelCentered, wideHome && compactStyles.homeDashboardColumnsWide, wideHome && compactStyles.homeGuestColumnsWide]}>
+          <View style={[compactStyles.homeGuestPane, wideHome && compactStyles.homeDashboardPaneWide]}>
+          {soloMode === "guest" ? <>
+            <Text accessibilityRole="header" style={[compactStyles.freshSectionTitle, compactStyles.centerText]}>Start a Solo adventure.</Text>
+            <GuestSoloSummary bootstrap={bootstrap} onOpen={onOpenChallengeDetail} />
+          </> : <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={onAccountUpdated} onOpenAccount={() => onSelectTab("account")} />}
+          </View>
+          <View style={[compactStyles.homeGuestPane, wideHome && compactStyles.homeDashboardPaneWide, wideHome && compactStyles.homeGuestActionsWide]}>
           <View style={compactStyles.guestBrowseActions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Browse Solo Side Quests" style={compactStyles.secondaryAction} onPress={() => onSelectTab("sideQuests")}>
-              <Text style={compactStyles.secondaryActionText}>Browse Solo Side Quests</Text>
+              <Text style={compactStyles.secondaryActionText}>Choose a Solo Side Quest</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Browse Multiplayer Side Quests" style={compactStyles.secondaryAction} onPress={() => onSelectTab("multiplayerSideQuests")}>
               <Text style={compactStyles.secondaryActionText}>Browse Multiplayer Side Quests</Text>
             </Pressable>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Sign in" style={[compactStyles.primaryAction, compactStyles.primaryActionCentered]} onPress={handleSignIn}>
+          {soloMode === "guest" ? <Pressable accessibilityRole="button" accessibilityLabel="Sign in" style={[compactStyles.primaryAction, compactStyles.primaryActionCentered]} onPress={handleSignIn}>
             <Text style={compactStyles.primaryActionText}>Choose sign-in method</Text>
-          </Pressable>
+          </Pressable> : null}
+          </View>
         </View>
       </View>
     );
@@ -2391,6 +2447,10 @@ function TodayDashboard({
         </View>
       ) : null}
 
+      {/* Keep the same mounted card and modal hierarchy when folding/unfolding;
+          only the direction and pane sizing change. */}
+      <View style={[compactStyles.homeDashboardColumns, wideHome && compactStyles.homeDashboardColumnsWide]}>
+      <View style={[compactStyles.homeDashboardPane, wideHome && compactStyles.homeDashboardPaneWide]}>
       <Pressable accessibilityRole={signedIn.activeQuest ? "button" : undefined} accessibilityLabel={signedIn.activeQuest ? "Open active Solo Side Quest" : undefined} style={compactStyles.activeSoloSection} onPress={signedIn.activeQuest ? () => setCurrentDetailOpen(true) : undefined}>
         <View style={compactStyles.activeSoloRefreshRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh active Solo Side Quest" accessibilityState={{ disabled: actionState.busy }} style={[compactStyles.headerIconButton, actionState.busy && compactStyles.disabledAction]} disabled={actionState.busy} onPress={(event) => { stopCardPress(event); void runActiveCheck(); }}>
@@ -2414,9 +2474,9 @@ function TodayDashboard({
             {actionState.message && !latestCheckFailed ? <Text style={compactStyles.inlineSuccess}>{actionState.message}</Text> : null}
             {actionState.error ? <Text style={compactStyles.inlineError}>{actionState.error}</Text> : null}
           </View>
-          {canViewCurrentProof && activeQuestReceipt ? <ActiveQuestMiniProofBoard receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Completed" /> : null}
-          {!canViewCurrentProof && latestCheckFailed && activeQuestReceipt ? <ActiveQuestFailureSummary receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" /> : null}
-          {!canViewCurrentProof && (!activeQuestReceipt || isPendingReceipt(activeQuestReceipt)) ? <ActiveQuestNoGameSummary goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" /> : null}
+          {canViewCurrentProof && activeQuestReceipt ? <ActiveQuestMiniProofBoard receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Completed" summaryWidth={homeLayout.paneWidth} /> : null}
+          {!canViewCurrentProof && latestCheckFailed && activeQuestReceipt ? <ActiveQuestFailureSummary receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" summaryWidth={homeLayout.paneWidth} /> : null}
+          {!canViewCurrentProof && (!activeQuestReceipt || isPendingReceipt(activeQuestReceipt)) ? <ActiveQuestNoGameSummary goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" summaryWidth={homeLayout.paneWidth} /> : null}
           <View style={compactStyles.activeSoloActions}>
             <Pressable accessibilityRole="button" accessibilityLabel={canViewCurrentProof ? "Pick your next Solo Side Quest" : "Explore More Solo Side Quests"} style={compactStyles.soloSecondaryAction} onPress={(event) => { stopCardPress(event); onSelectTab("sideQuests"); }}>
               <Text style={compactStyles.soloSecondaryActionText}>{canViewCurrentProof ? "Pick your next Solo Side Quest" : "Explore More Solo Side Quests"}</Text>
@@ -2483,7 +2543,9 @@ function TodayDashboard({
           onOpenSupport();
         }}
       />
+      </View>
 
+      <View style={[compactStyles.homeDashboardPane, wideHome && compactStyles.homeDashboardPaneWide, wideHome && compactStyles.homeDashboardSecondaryWide]}>
       <View style={compactStyles.activeMultiplayerSection}>
         <Pressable accessibilityRole="button" accessibilityLabel="Open active Multiplayer Side Quest details" style={compactStyles.activeMultiplayerSummary} onPress={() => activeMultiplayer[0] ? setJoinedMultiplayerId(activeMultiplayer[0].id) : onSelectTab("multiplayerSideQuests")}>
           <View style={compactStyles.multiplayerHeroMarker}>
@@ -2636,6 +2698,8 @@ function TodayDashboard({
         <MaterialCommunityIcons name="arrow-down" size={13} color="rgba(199,189,169,.72)" />
         <Text style={compactStyles.pullRefreshHintText}>Pull down to refresh</Text>
       </View>
+      </View>
+      </View>
 
       <Modal visible={Boolean(completedProofRecord && completedProofChallenge)} animationType="slide" presentationStyle="fullScreen" onShow={focusCompletedProofCloseButton} onRequestClose={closeCompletedProof}>
         <SafeAreaView style={compactStyles.detailScreen} accessibilityViewIsModal onAccessibilityEscape={closeCompletedProof}>
@@ -2725,8 +2789,8 @@ function JoinedMultiplayerQuestModal({
   const [adminQuestIds, setAdminQuestIds] = useState<string[]>(quest?.questIds ?? []);
   const [likeBusy, setLikeBusy] = useState(false);
   const syncedQuestIdRef = useRef<string | null>(null);
-  const closeButtonRef = useRef<View>(null);
-  const selectedRuleQuestCloseButtonRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
+  const selectedRuleQuestCloseButtonRef = useRef<PressableRef>(null);
 
   useEffect(() => {
     if (!quest) {
@@ -3370,7 +3434,7 @@ function CurrentSideQuestDetailModal({
   likeSummary,
   likeBusy = false,
   onToggleLike,
-  onClose,
+  onClose: closeDetail,
   onRunCheck,
   onViewProof,
   onSwitchQuest,
@@ -3394,7 +3458,7 @@ function CurrentSideQuestDetailModal({
   likeBusy?: boolean;
   onToggleLike?: () => void;
   onClose: () => void;
-  onRunCheck: () => Promise<void>;
+  onRunCheck: () => Promise<MobileHomeProofRefreshActionState | undefined>;
   onViewProof: () => void;
   onSwitchQuest: () => void;
   onSelectTab: (tab: AppTab) => void;
@@ -3402,10 +3466,38 @@ function CurrentSideQuestDetailModal({
   onOpenSupport: () => void;
 }) {
   const [coatExpanded, setCoatExpanded] = useState(false);
-  const closeButtonRef = useRef<View>(null);
-  const activeCoatLightboxCloseRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
+  const activeCoatLightboxCloseRef = useRef<PressableRef>(null);
   const activeQuest = signedIn.activeQuest;
+  const proofFeedbackSession = useMemo(createModalProofFeedbackSession, []);
+  useLayoutEffect(() => {
+    if (visible && activeQuest?.id) proofFeedbackSession.open();
+    return () => proofFeedbackSession.close();
+  }, [visible, activeQuest?.id, proofFeedbackSession]);
   if (!activeQuest) return null;
+
+  function onClose() {
+    proofFeedbackSession.close();
+    closeDetail();
+  }
+
+  function leaveDetail(action: () => void) {
+    proofFeedbackSession.close();
+    action();
+  }
+
+  async function checkCurrentProof() {
+    if (actionState.busy) return;
+    const token = proofFeedbackSession.begin();
+    if (!token) return;
+    let feedback: MobileHomeProofRefreshActionState | undefined;
+    try {
+      feedback = await onRunCheck();
+    } finally {
+      const announcement = proofFeedbackSession.complete(token, Platform.OS, feedback);
+      if (announcement) AccessibilityInfo.announceForAccessibilityWithOptions(announcement.message, announcement.options);
+    }
+  }
 
   function focusCloseButton() {
     const nodeHandle = findNodeHandle(closeButtonRef.current);
@@ -3436,11 +3528,11 @@ function CurrentSideQuestDetailModal({
             <MaterialCommunityIcons name="close" size={23} color={colors.paper} />
           </Pressable>
         </View>
-        <GlobalHamburgerMenu activeTab="home" account={signedIn} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenCustomSideQuests={() => onSelectTab("sideQuests")} onOpenSupport={onOpenSupport} />
+        <GlobalHamburgerMenu activeTab="home" account={signedIn} onSelectTab={(tab) => leaveDetail(() => onSelectTab(tab))} onOpenMultiplayerCreate={() => leaveDetail(onOpenMultiplayerCreate)} onOpenCustomSideQuests={() => leaveDetail(() => onSelectTab("sideQuests"))} onOpenSupport={() => leaveDetail(onOpenSupport)} />
         <ScrollHintedScrollView
           contentContainerStyle={[compactStyles.detailContent, compactStyles.detailContentWithBottomSafe]}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={actionState.busy} tintColor={colors.gold} onRefresh={() => void onRunCheck()} />}
+          refreshControl={<RefreshControl refreshing={actionState.busy} tintColor={colors.gold} onRefresh={() => void checkCurrentProof()} />}
         >
           <View style={compactStyles.detailHero}>
             <Pressable accessibilityRole="imagebutton" accessibilityLabel="Enlarge Coat of Arms" style={compactStyles.detailCoatFrame} onPress={() => setCoatExpanded(true)}>
@@ -3518,7 +3610,7 @@ function CurrentSideQuestDetailModal({
             </View>
           ) : (
             <View style={compactStyles.detailActionStack}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Check my latest game" accessibilityState={{ disabled: actionState.busy }} style={[compactStyles.detailPrimaryButton, actionState.busy && compactStyles.detailPrimaryButtonDisabled]} disabled={actionState.busy} onPress={() => void onRunCheck()}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Check my latest game" accessibilityState={{ disabled: actionState.busy }} style={[compactStyles.detailPrimaryButton, actionState.busy && compactStyles.detailPrimaryButtonDisabled]} disabled={actionState.busy} onPress={() => void checkCurrentProof()}>
                 <Text style={compactStyles.detailPrimaryButtonText}>{actionState.busy ? "Checking…" : "Check my latest game"}</Text>
               </Pressable>
               <View style={compactStyles.detailInlineRefresh}>
@@ -3530,13 +3622,13 @@ function CurrentSideQuestDetailModal({
           {actionState.message ? (
             <View style={compactStyles.detailPanelStrong} accessibilityLabel="Latest proof check result">
               <Text style={compactStyles.detailPanelTitle}>{completed ? "Proof check passed" : latestCheckFailed ? "No completion yet" : "No qualifying game yet"}</Text>
-              <Text style={latestCheckFailed ? compactStyles.inlineError : compactStyles.detailPanelCopy}>{actionState.message}</Text>
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={latestCheckFailed ? compactStyles.inlineError : compactStyles.detailPanelCopy}>{actionState.message}</Text>
               {!completed ? <Text style={compactStyles.detailPanelCopy}>Next step: play a new public game on your connected chess account, then tap Check my latest game again.</Text> : null}
             </View>
           ) : null}
-          {actionState.error ? <Text style={compactStyles.inlineError}>{actionState.error}</Text> : null}
+          {actionState.error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={compactStyles.inlineError}>{actionState.error}</Text> : null}
 
-          <Pressable accessibilityRole="button" style={compactStyles.detailQuietButton} onPress={onSwitchQuest}>
+          <Pressable accessibilityRole="button" style={compactStyles.detailQuietButton} onPress={() => leaveDetail(onSwitchQuest)}>
             <Text style={compactStyles.detailQuietButtonText}>Switch Side Quest</Text>
           </Pressable>
 
@@ -3583,7 +3675,7 @@ function CompletionCelebrationOverlay({
   challenge: MobileChallenge | null;
   onClose: () => void;
 }) {
-  const celebrationCloseButtonRef = useRef<View>(null);
+  const celebrationCloseButtonRef = useRef<PressableRef>(null);
 
   useEffect(() => {
     if (!unlock) return;
@@ -3880,9 +3972,10 @@ function buildMobileSupportDiagnostics(signedIn: MobileAccountState | null) {
 }
 
 function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessage = "" }: { visible: boolean; onClose: () => void; signedIn: MobileAccountState | null; authBridge: MobileAuthBridge; initialMessage?: string }) {
-  const closeButtonRef = useRef<View>(null);
-  const [supportMessage, setSupportMessage] = useState(initialMessage);
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
+  const closeButtonRef = useRef<PressableRef>(null);
+  const [supportDraft, setSupportDraft] = useState({ message: initialMessage, includeDiagnostics: false });
+  const { message: supportMessage, includeDiagnostics } = supportDraft;
+  const supportSubmitInFlight = useRef(false);
   const [localSupportMessages, setLocalSupportMessages] = useState<MobileSupportMessage[]>([]);
   const [submitState, setSubmitState] = useState<{ busy: boolean; message: string | null; error: string | null }>({ busy: false, message: null, error: null });
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -3912,17 +4005,20 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
   }
 
   async function submitSupport() {
+    if (supportSubmitInFlight.current) return;
     if (!canComposeSupportMessage) {
       setSubmitState({ busy: false, message: null, error: "Sign in first so the support note can attach to your account." });
       return;
     }
 
-    const trimmed = supportMessage.trim();
+    const submittedDraft = supportDraft;
+    const trimmed = submittedDraft.message.trim();
     if (trimmed.length < 3) {
       setSubmitState({ busy: false, message: null, error: "Write a little more so the note is useful." });
       return;
     }
 
+    supportSubmitInFlight.current = true;
     setSubmitState({ busy: true, message: null, error: null });
 
     try {
@@ -3930,17 +4026,24 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
       const message = buildMobileSupportMessage({
         message: trimmed,
         diagnostics: buildMobileSupportDiagnostics(signedIn),
-        includeDiagnostics,
+        includeDiagnostics: submittedDraft.includeDiagnostics,
       });
       const result = await submitMobileSupportMessage({ sessionToken, message });
-      if (result.supportMessage) {
-        setLocalSupportMessages((current) => [...current, result.supportMessage as MobileSupportMessage]);
+      const receipt = confirmedMobileSupportReceipt(result, message);
+      if (!receipt) {
+        setSubmitState({ busy: false, message: null, error: MOBILE_SUPPORT_UNCONFIRMED });
+        return;
       }
-      setSupportMessage("");
-      setIncludeDiagnostics(false);
-      setSubmitState({ busy: false, message: result.message, error: null });
+      setLocalSupportMessages((current) => [...current, receipt]);
+      setSupportDraft((current) => current.message !== submittedDraft.message ? current : {
+        message: "",
+        includeDiagnostics: current.includeDiagnostics === submittedDraft.includeDiagnostics ? false : current.includeDiagnostics,
+      });
+      setSubmitState({ busy: false, message: "Message sent. We’ll reply here in Help & Support if we need more details.", error: null });
     } catch (caught) {
-      setSubmitState({ busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not send the support note." });
+      setSubmitState({ busy: false, message: null, error: caught instanceof MobileSupportRefusal ? caught.message : MOBILE_SUPPORT_UNCONFIRMED });
+    } finally {
+      supportSubmitInFlight.current = false;
     }
   }
 
@@ -4045,7 +4148,7 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
                 placeholder="What happened"
                 placeholderTextColor="rgba(255,247,232,.42)"
                 style={[styles.textInput, styles.textAreaInput]}
-                onChangeText={setSupportMessage}
+                onChangeText={(message) => setSupportDraft((current) => ({ ...current, message }))}
               />
             </View>
             <Pressable
@@ -4053,7 +4156,7 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
               accessibilityState={{ checked: includeDiagnostics }}
               accessibilityLabel="Include app diagnostics with support message"
               style={compactStyles.diagnosticsDisclosure}
-              onPress={() => setIncludeDiagnostics((current) => !current)}
+              onPress={() => setSupportDraft((current) => ({ ...current, includeDiagnostics: !current.includeDiagnostics }))}
             >
               <MaterialCommunityIcons
                 name={includeDiagnostics ? "checkbox-marked" : "checkbox-blank-outline"}
@@ -4087,7 +4190,7 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
 }
 
 function CommunityMultiplayerReportModal({ visible, quest, authBridge, onClose, onBlocked }: { visible: boolean; quest: MobileGroupQuestSummary | null; authBridge: MobileAuthBridge; onClose: () => void; onBlocked: () => void | Promise<unknown> }) {
-  const closeButtonRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
   const [reason, setReason] = useState("");
   const [submitState, setSubmitState] = useState<{ busy: boolean; message: string | null; error: string | null }>({ busy: false, message: null, error: null });
   const submitReportRequest = useRef(createMobileCommunityReportSubmitter()).current;
@@ -4241,6 +4344,7 @@ function AppRow({
   blurImage = false,
   dimImage = false,
   overlaySeal = false,
+  selected,
   onPress,
 }: {
   title: string;
@@ -4256,6 +4360,7 @@ function AppRow({
   blurImage?: boolean;
   dimImage?: boolean;
   overlaySeal?: boolean;
+  selected?: boolean;
   onPress?: () => void;
 }) {
   const visibleStatus = status && !["Open", "Proof", "-"].includes(status) ? status : null;
@@ -4302,7 +4407,7 @@ function AppRow({
   );
 
   return interaction.interactive ? (
-    <Pressable accessibilityRole={interaction.accessibilityRole} style={compactStyles.appRow} onPress={interaction.onPress}>
+    <Pressable accessibilityRole={interaction.accessibilityRole} accessibilityState={selected === undefined ? undefined : { selected }} style={[compactStyles.appRow, selected && compactStyles.catalogRowSelected]} onPress={interaction.onPress}>
       {content}
     </Pressable>
   ) : (
@@ -4793,11 +4898,11 @@ function GroupQuestDateTimeControl({
   const [pickerTarget, setPickerTarget] = useState<NativeDateTimePickerTarget>(null);
   const [pickerModalVisible, setPickerModalVisible] = useState(false);
   const [pickerModalSessionId, setPickerModalSessionId] = useState<number | null>(null);
-  const dateButtonRef = useRef<View>(null);
-  const timeButtonRef = useRef<View>(null);
-  const pickerDoneButtonRef = useRef<View>(null);
+  const dateButtonRef = useRef<PressableRef>(null);
+  const timeButtonRef = useRef<PressableRef>(null);
+  const pickerDoneButtonRef = useRef<PressableRef>(null);
   const [pickerModalSession] = useState(() =>
-    createDateTimePickerModalSessionController<Exclude<NativeDateTimePickerTarget, null>, View | null>({
+    createDateTimePickerModalSessionController<Exclude<NativeDateTimePickerTarget, null>, PressableRef | null>({
       show: (target, sessionId) => {
         setPickerTarget(target);
         setPickerModalSessionId(sessionId);
@@ -4815,7 +4920,7 @@ function GroupQuestDateTimeControl({
     }),
   );
 
-  function openNativePicker(target: Exclude<NativeDateTimePickerTarget, null>, trigger: View | null) {
+  function openNativePicker(target: Exclude<NativeDateTimePickerTarget, null>, trigger: PressableRef | null) {
     if (Platform.OS === "ios") {
       pickerModalSession.open(target, trigger);
       return;
@@ -5026,6 +5131,58 @@ function TableRow({ label, title, state, proof, onPress }: { label: string; titl
   );
 }
 
+// Text-input events already queued when the save starts must not edit the
+// submitted form or its preserved draft while the pending view is displayed.
+function useCustomBuilderField<T>(initial: T, phase: { current: "idle" | "pending" | "confirmed" }) {
+  const [value, setValue] = useState(initial);
+  return [value, (next: T | ((current: T) => T)) => {
+    if (phase.current === "idle") setValue(next);
+  }] as const;
+}
+
+// The overview is not another action form. Only Open details
+// enters the established guest/account/custom/current/completed detail routes.
+function QuestCatalogPreview({ title, imageSource, status, description, conditions, conditionLabel, creator, onOpen }: {
+  title: string;
+  imageSource: ImageSourcePropType;
+  status: string;
+  description: string;
+  conditions: string[];
+  conditionLabel: string;
+  creator?: string | null;
+  onOpen: () => void;
+}) {
+  return (
+    <View style={compactStyles.catalogPreviewCard}>
+      <View style={compactStyles.catalogPreviewHero}>
+        <Image source={imageSource} style={compactStyles.catalogPreviewCoat} resizeMode="contain" />
+        <Text style={compactStyles.sectionAction}>{status}</Text>
+        <Text accessibilityRole="header" style={compactStyles.catalogPreviewTitle}>{title}</Text>
+        {creator ? <Text style={compactStyles.communityEmptyCopy}>By {creator}</Text> : null}
+      </View>
+      <Text style={compactStyles.catalogPreviewDescription}>{description}</Text>
+      <Text accessibilityRole="header" style={compactStyles.catalogPreviewHeading}>{conditionLabel}</Text>
+      <View style={compactStyles.appRows}>
+        {conditions.map((condition, index) => (
+          <View key={index} style={compactStyles.conditionCompactRow}>
+            <View style={compactStyles.conditionCompactMainRow}>
+              <View style={compactStyles.conditionCompactIndexPill}>
+                <Text style={compactStyles.conditionCompactIndex}>{index + 1}</Text>
+              </View>
+              <View style={compactStyles.conditionCompactCopy}>
+                <Text style={compactStyles.conditionCompactMeta}>{condition}</Text>
+              </View>
+            </View>
+          </View>
+        ))}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open details for ${title}`} style={compactStyles.detailPrimaryButton} onPress={onOpen}>
+        <Text style={compactStyles.detailPrimaryButtonText}>Open details</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function QuestBoardDashboard({
   bootstrap,
   selectedChallenge,
@@ -5041,6 +5198,7 @@ function QuestBoardDashboard({
   onOpenChallengeDetail,
   onOpenMultiplayerCreate,
   onOpenSupport,
+  scrollOffsetY,
 }: {
   bootstrap: MobileBootstrap;
   selectedChallenge: MobileChallenge;
@@ -5056,15 +5214,29 @@ function QuestBoardDashboard({
   onOpenChallengeDetail: (challengeId: string) => void;
   onOpenMultiplayerCreate: (questId?: string) => void;
   onOpenSupport: () => void;
+  scrollOffsetY: number;
 }) {
-  const [detailChallengeId, setDetailChallengeId] = useState<string | null>(null);
-  const selectedQuestCloseButtonRef = useRef<View>(null);
-  const [completedDetailId, setCompletedDetailId] = useState<string | null>(null);
-  const completedQuestCloseButtonRef = useRef<View>(null);
-  const customBuilderCloseButtonRef = useRef<View>(null);
-  const signedIn = isAuthenticatedAccount(account) ? account : null;
-  const completedIds = new Set(signedIn?.progress.completedChallengeIds ?? []);
-  const activeId = signedIn?.activeQuest && !signedIn.activeQuest.completed ? signedIn.activeQuest.id : null;
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const catalogInsets = useSafeAreaInsets();
+  const [catalogLayout, setCatalogLayout] = useState({ width: 0, y: 0 });
+  const [catalogSplitLayout, setCatalogSplitLayout] = useState({ height: 0, y: 0 });
+  const [catalogPreviewHeight, setCatalogPreviewHeight] = useState(0);
+  // The actual catalog layout excludes the shell padding and safe area. Clamp
+  // to the current window as well so a fold cannot briefly retain stale width.
+  const catalogPaneLayout = getQuestCatalogLayout({ contentWidth: Math.min(catalogLayout.width, Math.max(0, windowWidth - catalogInsets.left - catalogInsets.right - MOBILE_CONTENT_HORIZONTAL_PADDING * 2)), fontScale });
+  const splitCatalog = catalogPaneLayout.mode === "two-pane";
+  const previewOffset = splitCatalog ? questCatalogPreviewOffset({ scrollY: scrollOffsetY, catalogTop: catalogLayout.y + catalogSplitLayout.y, splitHeight: catalogSplitLayout.height, previewHeight: catalogPreviewHeight }) : 0;
+  const [catalogSelection, setCatalogSelection] = useState<QuestCatalogSelection | null>(null);
+  const detailChallengeId = catalogDetailId(catalogSelection, "official-detail");
+  const selectedQuestCloseButtonRef = useRef<PressableRef>(null);
+  const completedDetailId = catalogDetailId(catalogSelection, "completed-detail");
+  const completedQuestCloseButtonRef = useRef<PressableRef>(null);
+  const customBuilderCloseButtonRef = useRef<PressableRef>(null);
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
+  const guest = useGuestSolo();
+  const completedIds = new Set(signedIn?.progress.completedChallengeIds ?? (soloMode === "guest" ? Object.keys(guest.state.completed) : []));
+  const activeId = signedIn ? signedIn.activeQuest && !signedIn.activeQuest.completed ? signedIn.activeQuest.id : null : soloMode === "guest" ? guest.state.active?.challengeId ?? null : null;
   const activeOfficialChallenge = signedIn?.activeQuest?.id ? bootstrap.challenges.find((challenge) => challenge.id === signedIn.activeQuest?.id) ?? null : null;
   const activeCustomQuest = signedIn?.activeQuest?.id ? [...(signedIn.customSideQuests ?? []), ...(signedIn.communitySideQuests ?? [])].find((quest) => quest.id === signedIn.activeQuest?.id) ?? null : null;
   const activeChallenge = activeOfficialChallenge ?? (signedIn?.activeQuest ? buildCustomActiveChallenge(signedIn.activeQuest, activeCustomQuest) : null);
@@ -5111,8 +5283,10 @@ function QuestBoardDashboard({
   const completedDetailCustomQuest = completedDetailId ? [...(signedIn?.customSideQuests ?? []), ...(signedIn?.communitySideQuests ?? [])].find((quest) => quest.id === completedDetailId) ?? null : null;
   const completedDetailChallenge = completedDetailOfficialChallenge ?? (completedQuestRecord ? buildCustomProofChallenge(completedQuestRecord, completedDetailCustomQuest) : null);
   const [customCreateOpen, setCustomCreateOpen] = useState(false);
+  const [customSavePending, setCustomSavePending] = useState(false);
+  const customSavePhase = useRef<"idle" | "pending" | "confirmed">("idle");
   const [customEditingQuestId, setCustomEditingQuestId] = useState<string | null>(null);
-  const [customDetailId, setCustomDetailId] = useState<string | null>(null);
+  const customDetailId = catalogDetailId(catalogSelection, "custom-detail");
   const [sideQuestCatalogTab, setSideQuestCatalogTab] = useState<"official" | "community">("official");
   const [communityView, setCommunityView] = useState<CommunityBrowseView>("discover");
   const [communitySearch, setCommunitySearch] = useState("");
@@ -5121,28 +5295,28 @@ function QuestBoardDashboard({
   const [communitySort, setCommunitySort] = useState<CommunityBrowseSort>("popular");
   const [communityBrowseLimit, setCommunityBrowseLimit] = useState(10);
   const [customLibraryFilter, setCustomLibraryFilter] = useState<CustomLibraryFilter>("all");
-  const [customPublishVisibility, setCustomPublishVisibility] = useState<"private" | "public">("private");
+  const [customPublishVisibility, setCustomPublishVisibility] = useCustomBuilderField<"private" | "public">("private", customSavePhase);
   const [communityReportOpen, setCommunityReportOpen] = useState(false);
   const [communityReportMessage, setCommunityReportMessage] = useState("");
   const [soloLikeBusyId, setSoloLikeBusyId] = useState<string | null>(null);
-  const [currentDetailOpen, setCurrentDetailOpen] = useState(false);
+  const currentDetailOpen = catalogDetailId(catalogSelection, "current-detail") !== null;
   const [actionState, setActionState] = useState<{ busy: boolean; message: string | null; error: string | null }>({ busy: false, message: null, error: null });
   const [customConditionEditorOpen, setCustomConditionEditorOpen] = useState(false);
-  const [customQuestName, setCustomQuestName] = useState("My custom Side Quest");
-  const [customRuleLogic, setCustomRuleLogic] = useState<CustomRuleLogic>("all");
-  const [customRulePiece, setCustomRulePiece] = useState<CustomRulePiece>("queen");
-  const [customRuleOwner, setCustomRuleOwner] = useState<CustomRuleOwner>("my");
-  const [customRuleCondition, setCustomRuleCondition] = useState<CustomRuleCondition>("game result");
-  const [customRuleTiming, setCustomRuleTiming] = useState<CustomRuleTiming>("by move");
-  const [customRuleMoveNumber, setCustomRuleMoveNumber] = useState("15");
-  const [customRuleQuantifier, setCustomRuleQuantifier] = useState<CustomRuleQuantifier>("any one");
-  const [customRuleCount, setCustomRuleCount] = useState(1);
-  const [customRuleIdentity, setCustomRuleIdentity] = useState("original");
-  const [customRuleTargetSquare, setCustomRuleTargetSquare] = useState("e4");
-  const [customRuleMoveSequence, setCustomRuleMoveSequence] = useState("e4 e5 Nf3");
-  const [customRuleOpeningSequence, setCustomRuleOpeningSequence] = useState("1.e4 e5 2.f4");
-  const [customRuleResult, setCustomRuleResult] = useState<CustomRuleResult>("win");
-  const [customRuleNegated, setCustomRuleNegated] = useState(false);
+  const [customQuestName, setCustomQuestName] = useCustomBuilderField("My custom Side Quest", customSavePhase);
+  const [customRuleLogic, setCustomRuleLogic] = useCustomBuilderField<CustomRuleLogic>("all", customSavePhase);
+  const [customRulePiece, setCustomRulePiece] = useCustomBuilderField<CustomRulePiece>("queen", customSavePhase);
+  const [customRuleOwner, setCustomRuleOwner] = useCustomBuilderField<CustomRuleOwner>("my", customSavePhase);
+  const [customRuleCondition, setCustomRuleCondition] = useCustomBuilderField<CustomRuleCondition>("game result", customSavePhase);
+  const [customRuleTiming, setCustomRuleTiming] = useCustomBuilderField<CustomRuleTiming>("by move", customSavePhase);
+  const [customRuleMoveNumber, setCustomRuleMoveNumber] = useCustomBuilderField("15", customSavePhase);
+  const [customRuleQuantifier, setCustomRuleQuantifier] = useCustomBuilderField<CustomRuleQuantifier>("any one", customSavePhase);
+  const [customRuleCount, setCustomRuleCount] = useCustomBuilderField(1, customSavePhase);
+  const [customRuleIdentity, setCustomRuleIdentity] = useCustomBuilderField("original", customSavePhase);
+  const [customRuleTargetSquare, setCustomRuleTargetSquare] = useCustomBuilderField("e4", customSavePhase);
+  const [customRuleMoveSequence, setCustomRuleMoveSequence] = useCustomBuilderField("e4 e5 Nf3", customSavePhase);
+  const [customRuleOpeningSequence, setCustomRuleOpeningSequence] = useCustomBuilderField("1.e4 e5 2.f4", customSavePhase);
+  const [customRuleResult, setCustomRuleResult] = useCustomBuilderField<CustomRuleResult>("win", customSavePhase);
+  const [customRuleNegated, setCustomRuleNegated] = useCustomBuilderField(false, customSavePhase);
   const [customRequirements, setCustomRequirements] = useState<CustomRuleRequirement[]>([]);
   const customRequirementIdCounter = useRef(0);
   const [customEditingRequirementId, setCustomEditingRequirementId] = useState<string | null>(null);
@@ -5214,7 +5388,26 @@ function QuestBoardDashboard({
   const canPublishCustomQuest = customRequirements.length > 0 || customConditionEditorOpen;
   const customConditionSlotCount = getCustomConditionSlotCount(customRequirements.length, customConditionEditorOpen, customEditingRequirementId);
 
+  // Exactly one chosen item and presentation own all details. Existing modal
+  // routes remain independent of width, including when a user folds mid-form.
+  function setDetailChallengeId(id: string | null) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "official-detail", id));
+  }
+
+  function setCompletedDetailId(id: string | null) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "completed-detail", id));
+  }
+
+  function setCustomDetailId(id: string | null) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "custom-detail", id));
+  }
+
+  function setCurrentDetailOpen(open: boolean) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "current-detail", open ? activeId : null));
+  }
+
   function applyCustomConditionState(next: CustomConditionState<CustomRuleRequirement>) {
+    if (customSavePhase.current !== "idle") return;
     customConditionStateRef.current = next;
     setCustomRequirements([...next.conditions]);
     setCustomConditionEditorOpen(next.editorOpen);
@@ -5240,6 +5433,8 @@ function QuestBoardDashboard({
   }
 
   function openCustomEditor(quest?: CustomLibraryQuest | null) {
+    if (customSavePhase.current === "pending") return;
+    customSavePhase.current = "idle";
     setCustomConditionFeedback(null);
     let nextRequirements: CustomRuleRequirement[] = [];
     if (quest) {
@@ -5280,11 +5475,13 @@ function QuestBoardDashboard({
   }
 
   function openNewCustomRequirement() {
+    if (customSavePhase.current !== "idle") return;
     const transition = transitionCustomConditionState(customConditionStateRef.current, { type: "open-new" });
     if (transition.accepted) applyCustomConditionState(transition.state);
   }
 
   function applyCustomQuestTemplate(template: (typeof CUSTOM_QUEST_TEMPLATES)[number]) {
+    if (customSavePhase.current !== "idle") return;
     customRequirementIdCounter.current += 1;
     setCustomQuestName(template.title);
     setCustomRuleCondition(template.condition);
@@ -5300,12 +5497,14 @@ function QuestBoardDashboard({
   }
 
   function dismissCustomBuilder() {
+    if (customSavePhase.current !== "idle") return;
     setCustomCreateOpen(false);
     setCustomEditingQuestId(null);
     applyCustomConditionState({ ...customConditionStateRef.current, editorOpen: false, editingId: null });
   }
 
   function closeCustomBuilder() {
+    if (customSavePhase.current !== "idle") return;
     const hasUnsavedWork = hasUnsavedCustomBuilderWork();
     if (!hasUnsavedWork) {
       dismissCustomBuilder();
@@ -5325,7 +5524,9 @@ function QuestBoardDashboard({
   });
 
   function leaveCustomBuilder(next: () => void) {
+    if (customSavePhase.current !== "idle") return;
     const runNext = () => {
+      if (customSavePhase.current !== "idle") return;
       dismissCustomBuilder();
       setTimeout(next, 0);
     };
@@ -5361,6 +5562,7 @@ function QuestBoardDashboard({
   }
 
   function saveCustomRequirement() {
+    if (customSavePhase.current !== "idle") return false;
     const currentState = customConditionStateRef.current;
     const validationError = getCustomRequirementValidation(currentCustomRequirement);
     if (validationError) {
@@ -5400,6 +5602,7 @@ function QuestBoardDashboard({
   }
 
   function duplicateCustomRequirement(requirement: CustomRuleRequirement) {
+    if (customSavePhase.current !== "idle") return;
     const currentState = customConditionStateRef.current;
     const duplicatedIndex = currentState.conditions.findIndex((candidate) => candidate.id === requirement.id);
     if (duplicatedIndex < 0) return;
@@ -5413,6 +5616,7 @@ function QuestBoardDashboard({
   }
 
   function removeCustomRequirement(requirementId: string) {
+    if (customSavePhase.current !== "idle") return;
     const currentState = customConditionStateRef.current;
     const removedIndex = currentState.conditions.findIndex((requirement) => requirement.id === requirementId);
     if (removedIndex < 0) return;
@@ -5427,6 +5631,7 @@ function QuestBoardDashboard({
   }
 
   async function saveCustomDraft(lifecycle: "draft" | "published" = "published") {
+    if (customSavePhase.current !== "idle") return;
     const requirementsForSave = getCustomRequirementsIncludingOpenCondition(lifecycle === "draft");
     if (!requirementsForSave) {
       return;
@@ -5440,6 +5645,7 @@ function QuestBoardDashboard({
     const config = buildCustomPieceRuleConfig({ logic: customRuleLogic, requirements: requirementsForSave.map(({ id: _id, ...requirement }) => requirement) });
     const badgePreviewUrl = getCustomCoatPreviewUrl(requirementsForSave, name);
     if (!authBridge.isSignedIn) {
+      customSavePhase.current = "confirmed";
       setCustomDrafts((current) => {
         const now = new Date().toISOString();
         const editingLocalId = customEditingQuestId?.startsWith("local-custom-") ? customEditingQuestId : null;
@@ -5453,16 +5659,32 @@ function QuestBoardDashboard({
       setCustomEditingQuestId(null);
       return;
     }
+    customSavePhase.current = "pending";
+    setCustomSavePending(true);
     try {
       const sessionToken = await authBridge.getSessionToken();
       const visibility = lifecycle === "published" ? customPublishVisibility : "private";
-      await saveMobileCustomSideQuest({ sessionToken, id: customEditingQuestId ?? undefined, title: name, summary, config, lifecycle, visibility });
-      await Promise.resolve(onAccountUpdated());
-      Alert.alert(customEditingQuestId ? "Custom Side Quest updated" : lifecycle === "draft" ? "Custom Side Quest draft saved" : visibility === "public" ? "Community Side Quest published" : "Custom Side Quest saved", customEditingQuestId ? `${name} now has the latest name, rules, and visibility.` : lifecycle === "draft" ? `${name} is saved as a private draft. Publish it when the rules are ready.` : visibility === "public" ? `${name} is now public in Community Discover.` : `${name} is ready in your private Side Quest Library.`);
+      const acknowledgement = await saveMobileCustomSideQuest({ sessionToken, id: customEditingQuestId ?? undefined, title: name, summary, config, lifecycle, visibility });
+      const savedId = confirmedMobileCustomBuilderSave(acknowledgement, { id: customEditingQuestId, title: name, config, lifecycle, visibility });
+      if (!savedId) throw new Error(MOBILE_CUSTOM_BUILDER_UNCONFIRMED);
+
+      // An acknowledged save is not undone by a later account read failure.
+      let librarySynced = false;
+      try {
+        const refreshed = await Promise.resolve(onAccountUpdated());
+        librarySynced = Boolean(refreshed?.authenticated && refreshed.customSideQuests?.some((quest) => quest.id === savedId && quest.config === config && quest.lifecycle === lifecycle && quest.visibility === visibility && quest.title === acknowledgement.customQuest?.title));
+      } catch { /* The exact save is confirmed; only the account read failed. */ }
+      customSavePhase.current = "confirmed";
       setCustomCreateOpen(false);
       setCustomEditingQuestId(null);
+      const savedMessage = customEditingQuestId ? `${name} now has the latest name, rules, and visibility.` : lifecycle === "draft" ? `${name} is saved as a private draft. Publish it when the rules are ready.` : visibility === "public" ? `${name} is now public in Community Discover.` : `${name} is ready in your private Side Quest Library.`;
+      Alert.alert(customEditingQuestId ? "Custom Side Quest updated" : lifecycle === "draft" ? "Custom Side Quest draft saved" : visibility === "public" ? "Community Side Quest published" : "Custom Side Quest saved", librarySynced ? savedMessage : `${savedMessage} Your library may need another refresh.`);
     } catch (caught) {
-      Alert.alert(lifecycle === "published" ? "Could not publish Side Quest" : "Could not save draft", caught instanceof Error ? caught.message : "Try again in a moment.");
+      customSavePhase.current = "idle";
+      const detail = caught instanceof Error && caught.message !== MOBILE_CUSTOM_BUILDER_UNCONFIRMED ? `${caught.message}\n\n` : "";
+      Alert.alert("Save not confirmed", `${detail}${MOBILE_CUSTOM_BUILDER_UNCONFIRMED}`);
+    } finally {
+      setCustomSavePending(false);
     }
   }
 
@@ -5472,6 +5694,16 @@ function QuestBoardDashboard({
     setCommunityView("discover");
     setSideQuestCatalogTab("community");
     setCustomDetailId(null);
+  }
+
+  function showCommunityDiscover() {
+    setSideQuestCatalogTab("community");
+    if (communityView === "mine") {
+      // The private library shares this input but its search does not belong to public discovery.
+      setCommunitySearch("");
+      setCommunityCreatorFilter(null);
+    }
+    setCommunityView("discover");
   }
 
   function openCommunityReport(quest: CustomLibraryQuest) {
@@ -5527,20 +5759,24 @@ function QuestBoardDashboard({
     if (!signedIn?.activeQuest?.id || signedIn.activeQuest.completed) return;
     if (!authBridge.isSignedIn) {
       await Promise.resolve(onAccountUpdated());
-      setActionState({ busy: false, message: "Updated account state.", error: null });
-      return;
+      const feedback = { busy: false, message: "Updated account state.", error: null };
+      setActionState(feedback);
+      return feedback;
     }
 
     setActionState({ busy: true, message: null, error: null });
     try {
       const sessionToken = await authBridge.getSessionToken();
-      const result = await runMobileQuestAction({ sessionToken, action: "check", challengeId: signedIn.activeQuest.id });
-      const nextAccount = await Promise.resolve(onAccountUpdated());
-      const coercedAccount = coerceAccountResponse(nextAccount);
-      const refreshedReceipt = isAuthenticatedAccount(coercedAccount) ? coercedAccount.latestReceipt : null;
-      setActionState({ busy: false, message: getCheckActionMessage(refreshedReceipt) || result.message, error: null });
+      const challengeId = signedIn.activeQuest.id;
+      const result = await runMobileQuestAction({ sessionToken, action: "check", challengeId });
+      const message = await resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId, action: "check", previousReceipt: signedIn.latestReceipt, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
+      const feedback = { busy: false, message, error: null };
+      setActionState(feedback);
+      return feedback;
     } catch (caught) {
-      setActionState({ busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." });
+      const feedback = { busy: false, message: null, error: caught instanceof Error ? caught.message : "Could not check this Side Quest." };
+      setActionState(feedback);
+      return feedback;
     }
   }
 
@@ -5614,7 +5850,7 @@ function QuestBoardDashboard({
       }
 
       if (pendingSideQuestDetailId) {
-        if (pendingSideQuestDetailId === activeId) {
+        if (signedIn && pendingSideQuestDetailId === activeId) {
           setCurrentDetailOpen(true);
           setDetailChallengeId(null);
           setCompletedDetailId(null);
@@ -5628,14 +5864,64 @@ function QuestBoardDashboard({
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [activeId, onConsumePendingQuestOpen, pendingCompletedDetailId, pendingSideQuestDetailId]);
+  }, [activeId, onConsumePendingQuestOpen, pendingCompletedDetailId, pendingSideQuestDetailId, signedIn]);
+
+  function openOfficialCatalogQuest(challenge: BrowseQuest) {
+    if (challenge.browseKind === "coming-soon") {
+      Alert.alert(challenge.title, `Coming ${(challenge.releaseDate ? formatComingSoonDate(challenge.releaseDate) : null) ?? "soon"}.`);
+      return;
+    }
+    if (!signedIn) {
+      setDetailChallengeId(challenge.id);
+      return;
+    }
+    if (completedIds.has(challenge.id)) {
+      setCompletedDetailId(challenge.id);
+      return;
+    }
+    if (challenge.id === activeId) {
+      setCurrentDetailOpen(true);
+      return;
+    }
+    onSelectChallenge(challenge.id, "sideQuests");
+    setDetailChallengeId(challenge.id);
+  }
+
+  function selectOfficialCatalogQuest(challenge: BrowseQuest) {
+    if (splitCatalog && challenge.browseKind === "live") {
+      setCatalogSelection(previewCatalogQuest("official", challenge.id));
+      return;
+    }
+    openOfficialCatalogQuest(challenge);
+  }
+
+  function selectCustomCatalogQuest(source: "community" | "library", quest: CustomLibraryQuest) {
+    if (splitCatalog) {
+      setCatalogSelection(previewCatalogQuest(source, quest.id));
+      return;
+    }
+    setCustomDetailId(quest.id);
+  }
+
+  const previewSource = sideQuestCatalogTab === "official" ? "official" : communityView === "discover" ? "community" : "library";
+  const visiblePreviewCustomQuests = previewSource === "community" ? visibleCommunityBrowseQuests : previewSource === "library" ? filteredCustomDrafts : [];
+  const previewOfficialId = previewSource === "official" ? catalogPreviewId(catalogSelection, "official", sortedQuests.filter((quest) => quest.browseKind === "live").map((quest) => quest.id)) : null;
+  const previewCustomId = previewSource !== "official" ? catalogPreviewId(catalogSelection, previewSource, visiblePreviewCustomQuests.map((quest) => quest.id)) : null;
+  const previewOfficial = sortedQuests.find((quest) => quest.id === previewOfficialId) ?? null;
+  const previewCustom = visiblePreviewCustomQuests.find((quest) => quest.id === previewCustomId) ?? null;
+  const previewCustomRules = previewCustom ? getCustomRuleDetailLines(previewCustom.config, previewCustom.summary) : null;
+  const compactPreviewVisible = shouldShowCompactCatalogPreview(splitCatalog, catalogSelection, previewOfficial?.id ?? previewCustom?.id ?? null);
 
   return (
-    <View style={compactStyles.stack}>
+    <View style={compactStyles.stack} onLayout={(event) => {
+      const { width, y } = event.nativeEvent.layout;
+      setCatalogLayout((current) => current.width === width && current.y === y ? current : { width, y });
+    }}>
       <View style={compactStyles.sideQuestListEmblemWrap}>
         <Image source={SQC_GENERIC_COAT_GLOW_ASSET} style={compactStyles.sideQuestListEmblemGlow} resizeMode="contain" />
         <Image source={SQC_COAT_OF_ARMS_ASSET} style={compactStyles.sideQuestListEmblem} resizeMode="contain" />
       </View>
+      {soloMode === "pending-auth" || soloMode === "account-unavailable" ? <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={onAccountUpdated} onOpenAccount={() => onSelectTab("account")} /> : null}
       <View style={compactStyles.sideQuestBrandTabs} accessibilityRole="radiogroup" accessibilityLabel="Solo Side Quest catalogs">
         <Pressable
           accessibilityRole="radio"
@@ -5658,7 +5944,7 @@ function QuestBoardDashboard({
           accessibilityLabel={sideQuestCatalogTab === "official" ? "Switch to Community Side Quests" : "Switch to Official Side Quests"}
           hitSlop={10}
           style={compactStyles.sideQuestBrandTabSwitchButton}
-          onPress={() => setSideQuestCatalogTab((current) => current === "official" ? "community" : "official")}
+          onPress={() => sideQuestCatalogTab === "official" ? showCommunityDiscover() : setSideQuestCatalogTab("official")}
         >
           <MaterialCommunityIcons name="swap-horizontal-bold" size={19} color="rgba(255,247,232,.82)" />
         </Pressable>
@@ -5671,7 +5957,7 @@ function QuestBoardDashboard({
             compactStyles.sideQuestBrandTabCommunity,
             sideQuestCatalogTab === "community" && compactStyles.sideQuestBrandTabCommunityActive,
           ]}
-          onPress={() => setSideQuestCatalogTab("community")}
+          onPress={showCommunityDiscover}
         >
           <Text style={[compactStyles.sideQuestBrandTabText, sideQuestCatalogTab === "community" && compactStyles.sideQuestBrandTabCommunityTextActive]} numberOfLines={2}>Community Side Quests</Text>
         </Pressable>
@@ -5684,6 +5970,15 @@ function QuestBoardDashboard({
         </View>
       ) : null}
 
+      <View style={splitCatalog ? compactStyles.catalogSplit : undefined} onLayout={(event) => {
+        const { height, y } = event.nativeEvent.layout;
+        setCatalogSplitLayout((current) => current.height === height && current.y === y ? current : { height, y });
+      }}>
+      <View
+        style={[splitCatalog ? [compactStyles.catalogListColumn, { width: catalogPaneLayout.listWidth }] : undefined, compactPreviewVisible && compactStyles.catalogListHidden]}
+        accessibilityElementsHidden={compactPreviewVisible}
+        importantForAccessibility={compactPreviewVisible ? "no-hide-descendants" : "auto"}
+      >
       {sideQuestCatalogTab === "official" ? (
         <View style={compactStyles.appSection}>
           <View style={compactStyles.panelHeaderRow}>
@@ -5709,22 +6004,8 @@ function QuestBoardDashboard({
                 blurImage={comingSoon}
                 dimImage={comingSoon}
                 overlaySeal={completed}
-                onPress={() => {
-                  if (comingSoon) {
-                    Alert.alert(challenge.title, `Coming ${comingSoonDate ?? "soon"}.`);
-                    return;
-                  }
-                  if (completed) {
-                    setCompletedDetailId(challenge.id);
-                    return;
-                  }
-                  if (active) {
-                    setCurrentDetailOpen(true);
-                    return;
-                  }
-                  onSelectChallenge(challenge.id, "sideQuests");
-                  setDetailChallengeId(challenge.id);
-                }}
+                selected={splitCatalog ? previewOfficialId === challenge.id : undefined}
+                onPress={() => selectOfficialCatalogQuest(challenge)}
               />
             );
             })}
@@ -5788,7 +6069,7 @@ function QuestBoardDashboard({
               {communityBrowseQuests.length ? (
                 <View style={compactStyles.sideQuestCatalogRows}>
                   {visibleCommunityBrowseQuests.map((quest) => (
-                    <AppRow key={quest.id} title={quest.name} titleAccessory={<MobileLikePill likeSummary={quest.likeSummary} label={quest.name} busy={soloLikeBusyId === quest.id} onPress={() => void toggleCommunitySoloLike(quest)} />} meta={`${quest.creatorName ? `By ${quest.creatorName} · ` : ""}${cleanCustomRuleSummaryText(quest.summary)} · ${getCustomStatsLine(quest.stats)}`} status={getCustomLifecycleStatus(quest, activeId, Boolean(signedIn?.completedQuests.some((completedQuest) => completedQuest.id === quest.id)))} sourceBadge={quest.ownedByYou ? "Yours" : "Community"} imageSource={getCustomQuestImageSource(quest.badgeImageUrl)} variant="seal" onPress={() => setCustomDetailId(quest.id)} />
+                    <AppRow key={quest.id} title={quest.name} titleAccessory={<MobileLikePill likeSummary={quest.likeSummary} label={quest.name} busy={soloLikeBusyId === quest.id} onPress={() => void toggleCommunitySoloLike(quest)} />} meta={`${quest.creatorName ? `By ${quest.creatorName} · ` : ""}${cleanCustomRuleSummaryText(quest.summary)} · ${getCustomStatsLine(quest.stats)}`} status={getCustomLifecycleStatus(quest, activeId, Boolean(signedIn?.completedQuests.some((completedQuest) => completedQuest.id === quest.id)))} sourceBadge={quest.ownedByYou ? "Yours" : "Community"} imageSource={getCustomQuestImageSource(quest.badgeImageUrl)} variant="seal" selected={splitCatalog ? previewCustomId === quest.id : undefined} onPress={() => selectCustomCatalogQuest("community", quest)} />
                   ))}
                   {hiddenCommunityBrowseCount ? (
                     <Pressable accessibilityRole="button" accessibilityLabel="Load more Community Side Quests" style={compactStyles.secondaryAction} onPress={() => setCommunityBrowseLimit((current) => current + 10)}>
@@ -5869,7 +6150,7 @@ function QuestBoardDashboard({
               {filteredCustomDrafts.length ? (
                 <View style={compactStyles.sideQuestCatalogRows}>
                   {filteredCustomDrafts.map((draft) => (
-                    <AppRow key={draft.id} title={draft.name} meta={`${getCustomLibraryMeta(draft)} · ${getCustomStatsLine(draft.stats)}`} status={getCustomLifecycleStatus(draft, activeId, Boolean(signedIn?.completedQuests.some((quest) => quest.id === draft.id)))} sourceBadge={draft.lifecycle === "draft" ? "Draft" : draft.visibility === "public" ? "Community" : "Private"} imageSource={getCustomQuestImageSource(draft.badgeImageUrl)} variant="seal" onPress={() => setCustomDetailId(draft.id)} />
+                    <AppRow key={draft.id} title={draft.name} meta={`${getCustomLibraryMeta(draft)} · ${getCustomStatsLine(draft.stats)}`} status={getCustomLifecycleStatus(draft, activeId, Boolean(signedIn?.completedQuests.some((quest) => quest.id === draft.id)))} sourceBadge={draft.lifecycle === "draft" ? "Draft" : draft.visibility === "public" ? "Community" : "Private"} imageSource={getCustomQuestImageSource(draft.badgeImageUrl)} variant="seal" selected={splitCatalog ? previewCustomId === draft.id : undefined} onPress={() => selectCustomCatalogQuest("library", draft)} />
                   ))}
                 </View>
               ) : (
@@ -5882,11 +6163,34 @@ function QuestBoardDashboard({
           )}
         </>
       )}
+      </View>
+      {splitCatalog || compactPreviewVisible ? (
+        <View style={splitCatalog ? [compactStyles.catalogPreviewColumn, { width: catalogPaneLayout.previewWidth, transform: [{ translateY: previewOffset }] }] : compactStyles.catalogPreviewCompact} onLayout={(event) => setCatalogPreviewHeight(event.nativeEvent.layout.height)}>
+          {compactPreviewVisible ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to catalog" style={compactStyles.secondaryAction} onPress={() => setCatalogSelection(dismissCatalogPreview)}>
+              <Text style={compactStyles.secondaryActionText}>Back to catalog</Text>
+            </Pressable>
+          ) : null}
+          {previewOfficial ? (
+            <QuestCatalogPreview title={previewOfficial.title} imageSource={getChallengeCoatImageSource(previewOfficial)} status={activeId === previewOfficial.id ? "Active" : completedIds.has(previewOfficial.id) ? "Completed" : previewOfficial.difficulty} description={previewOfficial.objective} conditions={getOfficialChallengeConditions(previewOfficial)} conditionLabel="Complete every condition" onOpen={() => openOfficialCatalogQuest(previewOfficial)} />
+          ) : previewCustom && previewCustomRules ? (
+            <QuestCatalogPreview title={previewCustom.name} imageSource={getCustomQuestImageSource(previewCustom.badgeImageUrl)} status={getCustomLifecycleStatus(previewCustom, activeId, Boolean(signedIn?.completedQuests.some((quest) => quest.id === previewCustom.id)))} description={cleanCustomRuleSummaryText(previewCustom.summary)} conditions={previewCustomRules.lines} conditionLabel={previewCustomRules.logicLabel} creator={previewCustom.creatorName} onOpen={() => setCustomDetailId(previewCustom.id)} />
+          ) : (
+            <View style={compactStyles.catalogPreviewCard}>
+              <Text accessibilityRole="header" style={compactStyles.catalogPreviewHeading}>Side Quest details</Text>
+              <Text style={compactStyles.communityEmptyCopy}>Select a Side Quest from the catalog to see its rules and status here.</Text>
+            </View>
+          )}
+        </View>
+      ) : null}
+      </View>
 
       <CustomSideQuestDetailModal
         quest={customDetailDraft}
         visible={Boolean(customDetailDraft)}
         active={customDetailActive}
+        accountActiveQuest={signedIn?.activeQuest ?? null}
+        isSessionCurrent={authBridge.isSessionCurrent}
         completed={Boolean(customDetailCompletedQuest)}
         completedAt={customDetailCompletedQuest?.completedAt ?? null}
         latestReceipt={customDetailLatestReceipt}
@@ -5921,11 +6225,9 @@ function QuestBoardDashboard({
         onCheck={async (questId, gameId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to check custom Side Quest proof.");
           const sessionToken = await authBridge.getSessionToken();
-          await runMobileQuestAction({ sessionToken, action: gameId ? "submit" : "check", challengeId: questId, gameId });
-          const nextAccount = await Promise.resolve(onAccountUpdated());
-          const coercedAccount = coerceAccountResponse(nextAccount);
-          const refreshedReceipt = isAuthenticatedAccount(coercedAccount) && coercedAccount.latestReceipt?.challengeId === questId ? coercedAccount.latestReceipt : null;
-          return getCheckActionMessage(refreshedReceipt);
+          const action = gameId ? "submit" : "check";
+          const result = await runMobileQuestAction({ sessionToken, action, challengeId: questId, gameId });
+          return resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId: questId, action, previousReceipt: signedIn?.latestReceipt ?? null, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
         }}
         onReset={async (questId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to deactivate this custom Side Quest.");
@@ -5962,7 +6264,7 @@ function QuestBoardDashboard({
       <Modal visible={customCreateOpen} animationType="slide" presentationStyle="fullScreen" onShow={customBuilderModalAccessibility.focusInitial} onRequestClose={customBuilderModalAccessibility.dismiss}>
         <SafeAreaView style={compactStyles.detailScreen} accessibilityViewIsModal onAccessibilityEscape={customBuilderModalAccessibility.dismiss}>
           <LinearGradient colors={["#352021", "#171011", colors.bg]} style={StyleSheet.absoluteFill} />
-          {signedIn ? (
+          {signedIn && !customSavePending ? (
             <GlobalHamburgerMenu
               activeTab="sideQuests"
               account={signedIn}
@@ -5974,11 +6276,16 @@ function QuestBoardDashboard({
             />
           ) : null}
           <View style={compactStyles.detailTopBar}>
-            <Pressable ref={customBuilderCloseButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest builder" style={compactStyles.detailCloseButton} onPress={customBuilderModalAccessibility.dismiss}>
+            <Pressable ref={customBuilderCloseButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest builder" disabled={customSavePending} accessibilityState={{ disabled: customSavePending }} style={compactStyles.detailCloseButton} onPress={customBuilderModalAccessibility.dismiss}>
               <MaterialCommunityIcons name="close" size={23} color={colors.paper} />
             </Pressable>
           </View>
-          <ScrollHintedScrollView contentContainerStyle={[compactStyles.detailContent, compactStyles.detailContentWithBottomSafe]} showsVerticalScrollIndicator={false}>
+          {customSavePending ? (
+            <View style={compactStyles.detailContent} accessibilityState={{ busy: true }}>
+              <ActivityIndicator color={colors.paper} />
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={compactStyles.detailGoal}>Saving Side Quest… Your draft is kept while the save is confirmed.</Text>
+            </View>
+          ) : <ScrollHintedScrollView contentContainerStyle={[compactStyles.detailContent, compactStyles.detailContentWithBottomSafe]} showsVerticalScrollIndicator={false}>
             <View style={compactStyles.multiplayerDetailHero}>
               <Image source={getCustomQuestImageSource(null)} style={compactStyles.multiplayerDetailSeal} resizeMode="contain" />
               <Text style={compactStyles.multiplayerDetailKicker}>Custom Side Quest</Text>
@@ -6275,7 +6582,7 @@ function QuestBoardDashboard({
                 <Text style={compactStyles.detailSecondaryButtonText}>{customEditingQuestId ? "Save as Draft" : "Save Draft"}</Text>
               </Pressable>
             </View>
-          </ScrollHintedScrollView>
+          </ScrollHintedScrollView>}
         </SafeAreaView>
       </Modal>
 
@@ -6350,8 +6657,11 @@ function QuestBoardDashboard({
   );
 }
 
-function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenCompletedQuestDetail, onClose }: { bootstrap: MobileBootstrap; account: MobileAccountResponse | null; onOpenChallengeDetail: (challengeId: string) => void; onOpenCompletedQuestDetail: (challengeId: string) => void; onClose: () => void }) {
-  const signedIn = isAuthenticatedAccount(account) ? account : null;
+function CoatBoardDashboard({ bootstrap, account, authBridge, onOpenChallengeDetail, onOpenCompletedQuestDetail, onClose, onAccountUpdated, onSelectTab }: { bootstrap: MobileBootstrap; account: MobileAccountResponse | null; authBridge: MobileAuthBridge; onOpenChallengeDetail: (challengeId: string) => void; onOpenCompletedQuestDetail: (challengeId: string) => void; onClose: () => void; onAccountUpdated: AccountUpdatedCallback; onSelectTab: (tab: AppTab) => void }) {
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
+  const guest = useGuestSolo();
+  const guestCatalogueProgress = projectGuestSoloCatalogueProgress(guest.state, bootstrap.challenges);
   const officialChallengeById = new Map(bootstrap.challenges.map((challenge) => [challenge.id, challenge]));
   const completedQuests = signedIn?.completedQuests ?? [];
   const multiplayerTrophies = signedIn?.multiplayerTrophies ?? [];
@@ -6359,11 +6669,15 @@ function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenC
   const communityMultiplayerTrophies = multiplayerTrophies.filter((trophy) => trophy.source !== "official");
   const officialCompleted = completedQuests.filter((quest) => officialChallengeById.has(quest.id));
   const customCompleted = completedQuests.filter((quest) => !officialChallengeById.has(quest.id));
-  const earnedIds = new Set(completedQuests.map((quest) => quest.id));
+  const earnedIds = new Set(signedIn ? completedQuests.map((quest) => quest.id) : soloMode === "guest" ? Object.keys(guest.state.completed) : []);
   const unlockedCount = completedQuests.length + multiplayerTrophies.length;
   const unlockedSummary = signedIn
     ? `${unlockedCount} unlocked: ${officialCompleted.length} Official Solo Side Quest${officialCompleted.length === 1 ? "" : "s"} · ${officialMultiplayerTrophies.length} Official Multiplayer Side Quest${officialMultiplayerTrophies.length === 1 ? "" : "s"} · ${customCompleted.length + communityMultiplayerTrophies.length} community/custom reward${customCompleted.length + communityMultiplayerTrophies.length === 1 ? "" : "s"}`
-    : "Sign in to sync your cabinet.";
+    : `${earnedIds.size} local Coats of Arms on this device. Separate from account rewards; no automatic cloud transfer.`;
+
+  if (soloMode === "pending-auth" || soloMode === "account-unavailable") {
+    return <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={onAccountUpdated} onOpenAccount={() => onSelectTab("account")} />;
+  }
 
   return (
     <View style={compactStyles.stack}>
@@ -6455,7 +6769,8 @@ function CoatBoardDashboard({ bootstrap, account, onOpenChallengeDetail, onOpenC
 
       <View style={compactStyles.multiplayerNativeCard} accessibilityLabel="Official Solo Side Quest collection">
         <Text accessibilityRole="header" style={compactStyles.multiplayerCardEyebrow}>Official Solo Side Quest collection</Text>
-        <Text style={compactStyles.multiplayerCardTitle}>{officialCompleted.length} of {bootstrap.challenges.length} official Side Quest Coats of Arms unlocked.</Text>
+        <Text style={compactStyles.multiplayerCardTitle}>{signedIn ? officialCompleted.length : guestCatalogueProgress.unlocked.length} of {bootstrap.challenges.length} official Side Quest Coats of Arms unlocked{signedIn ? "." : " locally in this catalogue."}</Text>
+        {!signedIn && guestCatalogueProgress.unavailableCompletedCount > 0 ? <Text style={styles.microcopy}>{guestCatalogueProgress.unavailableCompletedCount} of your saved Coats of Arms cannot be displayed in the current quest catalogue. Pull down to refresh when connected. Your progress stays on this device.</Text> : null}
         <Text style={styles.microcopy}>Locked official Coats of Arms are previews. Custom Solo Side Quest and community Multiplayer rewards appear above when earned.</Text>
       </View>
       <View style={compactStyles.coatGrid}>
@@ -6624,15 +6939,25 @@ function AccountTrackerDashboard({ bootstrap, account, authBridge, onSelectTab, 
       });
       setDeleteConfirmation("");
       setShowDeleteAccount(false);
+      const accountDeletedMessage = signedOut
+        ? "Your account was deleted and you have been signed out."
+        : "Your account was deleted. Sign-out cleanup did not finish; close and reopen the app.";
+      // The deletion endpoint removes the SQC/Clerk account, but does not
+      // revoke Apple's separate authorization. Provider is not needed here.
+      const appleRevocationHelp = "https://support.apple.com/en-us/102571";
       Alert.alert(
         "Account deleted",
-        signedOut
-          ? "Your account was deleted and you have been signed out."
-          : "Your account was deleted. Sign-out cleanup did not finish; close and reopen the app.",
+        `${accountDeletedMessage}\n\nIf you used Sign in with Apple, we did not automatically revoke Apple’s separate app authorization. To remove it, open Apple Account settings (Settings → your name on iPhone or iPad), select Sign in with Apple, choose Side Quest Chess, and stop using Sign in with Apple for this app. This is separate from account deletion.`,
+        [
+          { text: "Apple’s instructions", onPress: () => void Linking.openURL(appleRevocationHelp).catch(() => {
+            Alert.alert("Apple’s instructions", `Open this Apple Support page in your browser: ${appleRevocationHelp}`);
+          }) },
+          { text: "OK" },
+        ],
       );
       onSelectTab("home");
     } catch (caught) {
-      Alert.alert("Account not deleted", caught instanceof Error ? caught.message : "Please try again.");
+      Alert.alert("Account deletion not confirmed", caught instanceof Error ? caught.message : "Please try again.");
     } finally {
       setDeletingAccount(false);
     }
@@ -7145,6 +7470,7 @@ function ActiveScreen({
   catalogMode,
   selectedChallenge,
   account,
+  soloAccount,
   authBridge,
   onSelectChallenge,
   pendingSideQuestDetailId,
@@ -7162,6 +7488,7 @@ function ActiveScreen({
   onRefreshActiveProof,
   homeProofRefreshFeedback,
   onAccountUpdated,
+  scrollOffsetY,
   onScrollToY,
 }: {
   activeTab: AppTab;
@@ -7169,6 +7496,7 @@ function ActiveScreen({
   catalogMode: "live" | "offline";
   selectedChallenge: MobileChallenge;
   account: MobileAccountResponse | null;
+  soloAccount: MobileAccountResponse | null;
   authBridge: MobileAuthBridge;
   onSelectChallenge: (challengeId: string, nextTab?: AppTab) => void;
   pendingSideQuestDetailId: string | null;
@@ -7186,19 +7514,20 @@ function ActiveScreen({
   onRefreshActiveProof: (challengeId: string) => Promise<MobileHomeProofRefreshFeedback | null>;
   homeProofRefreshFeedback: MobileHomeProofRefreshFeedback | null;
   onAccountUpdated: AccountUpdatedCallback;
+  scrollOffsetY: number;
   onScrollToY: (y: number, animated?: boolean) => void;
 }) {
   switch (activeTab) {
     case "home":
-      return <TodayDashboard bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} onSelectChallenge={onSelectChallenge} onRefreshActiveProof={onRefreshActiveProof} homeProofRefreshFeedback={homeProofRefreshFeedback} onAccountUpdated={onAccountUpdated} />;
+      return <TodayDashboard bootstrap={bootstrap} account={soloAccount} authBridge={authBridge} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} onSelectChallenge={onSelectChallenge} onOpenChallengeDetail={onOpenChallengeDetail} onRefreshActiveProof={onRefreshActiveProof} homeProofRefreshFeedback={homeProofRefreshFeedback} onAccountUpdated={onAccountUpdated} />;
     case "sideQuests":
-      return <QuestBoardDashboard bootstrap={bootstrap} selectedChallenge={selectedChallenge} pendingSideQuestDetailId={pendingSideQuestDetailId} pendingCompletedDetailId={pendingCompletedDetailId} pendingSideQuestCatalogIntent={pendingSideQuestCatalogIntent} onConsumePendingQuestOpen={onConsumePendingQuestOpen} account={account} authBridge={authBridge} onSelectChallenge={onSelectChallenge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} onOpenChallengeDetail={onOpenChallengeDetail} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} />;
+      return <QuestBoardDashboard bootstrap={bootstrap} selectedChallenge={selectedChallenge} pendingSideQuestDetailId={pendingSideQuestDetailId} pendingCompletedDetailId={pendingCompletedDetailId} pendingSideQuestCatalogIntent={pendingSideQuestCatalogIntent} onConsumePendingQuestOpen={onConsumePendingQuestOpen} account={soloAccount} authBridge={authBridge} onSelectChallenge={onSelectChallenge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} onOpenChallengeDetail={onOpenChallengeDetail} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} scrollOffsetY={scrollOffsetY} />;
     case "multiplayerSideQuests":
       return <MultiplayerSideQuestsScreen bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} pendingCreateOpenToken={pendingMultiplayerCreateOpenToken} pendingCreateQuestId={pendingMultiplayerCreateQuestId} onConsumePendingCreateOpen={onConsumePendingMultiplayerCreate} onAccountUpdated={onAccountUpdated} />;
     case "officialLeaderboards":
       return <OfficialMultiplayerLeaderboardsScreen bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} />;
     case "coatOfArms":
-      return <CoatBoardDashboard bootstrap={bootstrap} account={account} onOpenChallengeDetail={onOpenChallengeDetail} onOpenCompletedQuestDetail={onOpenCompletedQuestDetail} onClose={() => onSelectTab("home")} />;
+      return <CoatBoardDashboard bootstrap={bootstrap} account={soloAccount} authBridge={authBridge} onOpenChallengeDetail={onOpenChallengeDetail} onOpenCompletedQuestDetail={onOpenCompletedQuestDetail} onClose={() => onSelectTab("home")} onAccountUpdated={onAccountUpdated} onSelectTab={onSelectTab} />;
     case "account":
       return <AccountTrackerDashboard bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} onSelectChallenge={onSelectChallenge} onOpenChallengeDetail={onOpenChallengeDetail} onOpenCompletedQuestDetail={onOpenCompletedQuestDetail} onAccountUpdated={onAccountUpdated} onScrollToY={onScrollToY} />;
   }
@@ -7224,14 +7553,15 @@ function SideQuestsScreen({
   onAccountUpdated: AccountUpdatedCallback;
   onOpenChallengeDetail: (challengeId: string) => void;
 }) {
-  const signedInAccount = isAuthenticatedAccount(account) ? account : null;
+  const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
+  const signedInAccount = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const completedIds = new Set(signedInAccount ? signedInAccount.completedQuests.map((quest) => quest.id) : []);
   const activeQuestId = signedInAccount?.activeQuest && !signedInAccount.activeQuest.completed ? signedInAccount.activeQuest.id : null;
   const availableCount = bootstrap.challenges.length;
   const completedCount = completedIds.size;
   const questHubGroups = bootstrap.discovery?.questHubGroups ?? [];
   const [customCreateOpen, setCustomCreateOpen] = useState(false);
-  const customBuilderCloseButtonRef = useRef<View>(null);
+  const customBuilderCloseButtonRef = useRef<PressableRef>(null);
   const [customDetailId, setCustomDetailId] = useState<string | null>(null);
   const [sideQuestCatalogTab, setSideQuestCatalogTab] = useState<"official" | "community">("official");
   const [customConditionEditorOpen, setCustomConditionEditorOpen] = useState(false);
@@ -7545,6 +7875,8 @@ function SideQuestsScreen({
         quest={customDetailDraft}
         visible={Boolean(customDetailDraft)}
         active={customDetailActive}
+        accountActiveQuest={signedInAccount?.activeQuest ?? null}
+        isSessionCurrent={authBridge.isSessionCurrent}
         completed={Boolean(customDetailCompletedQuest)}
         completedAt={customDetailCompletedQuest?.completedAt ?? null}
         latestReceipt={customDetailLatestReceipt}
@@ -7558,11 +7890,9 @@ function SideQuestsScreen({
         onCheck={async (questId, gameId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to check custom Side Quest proof.");
           const sessionToken = await authBridge.getSessionToken();
-          await runMobileQuestAction({ sessionToken, action: gameId ? "submit" : "check", challengeId: questId, gameId });
-          const nextAccount = await Promise.resolve(onAccountUpdated());
-          const coercedAccount = coerceAccountResponse(nextAccount);
-          const refreshedReceipt = isAuthenticatedAccount(coercedAccount) && coercedAccount.latestReceipt?.challengeId === questId ? coercedAccount.latestReceipt : null;
-          return getCheckActionMessage(refreshedReceipt);
+          const action = gameId ? "submit" : "check";
+          const result = await runMobileQuestAction({ sessionToken, action, challengeId: questId, gameId });
+          return resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId: questId, action, previousReceipt: signedInAccount?.latestReceipt ?? null, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
         }}
         onReset={async (questId) => {
           if (!authBridge.isSignedIn) throw new Error("Sign in first to deactivate this custom Side Quest.");
@@ -7908,12 +8238,13 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
   const officialPublicGroupQuestIds = new Set(officialPublicGroupQuests.map((quest) => quest.id));
   const activeGroupQuests = (signedInAccount?.activeGroupQuests ?? []).filter((quest) => !officialPublicGroupQuestIds.has(quest.id) && !quest.id.startsWith("official-"));
   const publicUserGroupQuests = (signedInAccount?.publicUserGroupQuests ?? publicMultiplayerCatalog.community).filter((quest) => !quest.official && !quest.id.startsWith("official-"));
-  const [groupQuestActionState, setGroupQuestActionState] = useState<{ busy: boolean; questId: string | null; message: string | null; error: string | null }>({ busy: false, questId: null, message: null, error: null });
+  const [groupQuestActionState, setGroupQuestActionState] = useState<{ busy: boolean; questId: string | null; message: string | null; error: string | null; confirmedInviteQuestId?: string }>({ busy: false, questId: null, message: null, error: null });
+  const confirmedInviteQuestId = groupQuestActionState.confirmedInviteQuestId;
   const [joinedMultiplayerId, setJoinedMultiplayerId] = useState<string | null>(null);
   const closedGroupQuests = (signedInAccount?.closedGroupQuests ?? []).filter((quest) => !officialPublicGroupQuestIds.has(quest.id) && !quest.id.startsWith("official-"));
   const closedPublicUserGroupQuests = (signedInAccount?.closedPublicUserGroupQuests ?? []).filter((quest) => !quest.official && !quest.id.startsWith("official-"));
   const closedUserGroupQuests = [...closedGroupQuests, ...closedPublicUserGroupQuests].filter((quest, index, all) => all.findIndex((entry) => entry.id === quest.id) === index);
-  const joinedMultiplayerQuest = joinedMultiplayerId ? [...activeGroupQuests, ...closedUserGroupQuests].find((quest) => quest.id === joinedMultiplayerId) ?? null : null;
+  const joinedMultiplayerQuest = joinedMultiplayerId ? [...activeGroupQuests, ...closedUserGroupQuests].find((quest) => quest.id === joinedMultiplayerId && (quest.id !== confirmedInviteQuestId || quest.joinState === "Joined")) ?? null : null;
   const [officialMultiplayerId, setOfficialMultiplayerId] = useState<string | null>(null);
   const allOfficialGroupQuests = [
     ...officialPublicGroupQuests,
@@ -7921,10 +8252,11 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     ...officialGroupQuestWeeks.flatMap((week) => week.quests),
   ].filter((quest, index, all) => all.findIndex((entry) => entry.id === quest.id) === index);
   const officialMultiplayerQuest = signedInAccount
-    ? (officialMultiplayerId ? allOfficialGroupQuests.find((quest) => quest.id === officialMultiplayerId) ?? null : null)
-    : findSignedOutPublicMultiplayerQuest(officialPublicGroupQuests, officialMultiplayerId);
+    ? (officialMultiplayerId ? allOfficialGroupQuests.find((quest) => quest.id === officialMultiplayerId && (quest.id !== confirmedInviteQuestId || quest.joinState === "Joined")) ?? null : null)
+    : officialMultiplayerId === confirmedInviteQuestId ? null : findSignedOutPublicMultiplayerQuest(officialPublicGroupQuests, officialMultiplayerId);
+  const inviteJoinSynced = Boolean(confirmedInviteQuestId && [...activeGroupQuests, ...closedGroupQuests, ...allOfficialGroupQuests].some((quest) => quest.id === confirmedInviteQuestId && quest.joinState === "Joined"));
   const [officialWeekId, setOfficialWeekId] = useState<string | null>(null);
-  const officialWeekCloseButtonRef = useRef<View>(null);
+  const officialWeekCloseButtonRef = useRef<PressableRef>(null);
   const officialWeek = officialWeekId ? officialGroupQuestWeeks.find((week) => week.id === officialWeekId) ?? null : null;
 
   function closeOfficialWeek() {
@@ -7971,7 +8303,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
   const [createShowSelectedOnly, setCreateShowSelectedOnly] = useState(false);
   const [createQuestSelectionError, setCreateQuestSelectionError] = useState<string | null>(null);
   const lastHandledPendingCreateTokenRef = useRef(0);
-  const createBuilderCloseButtonRef = useRef<View>(null);
+  const createBuilderCloseButtonRef = useRef<PressableRef>(null);
   const multiplayerCustomQuestCatalog = useMemo(() => {
     const byId = new Map<string, MobileCustomSideQuest>();
     for (const quest of [...(signedInAccount?.customSideQuests ?? []), ...(signedInAccount?.communitySideQuests ?? [])]) {
@@ -8061,6 +8393,30 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     try {
       const sessionToken = await authBridge.getSessionToken();
       const result = await runMobileGroupQuestAction({ sessionToken, groupQuestId, action, payload });
+      if (groupQuestId === "invite" && action === "join") {
+        const joinedQuestId = result?.apiVersion === 1 && result.authenticated === true && result.ok === true && result.action === "join"
+          && typeof result.groupQuestId === "string" && result.groupQuestId.trim() === result.groupQuestId
+          && result.groupQuestId.length > 0 && result.groupQuestId !== "invite" && result.groupQuestId !== "new"
+          ? result.groupQuestId : null;
+        if (!joinedQuestId) {
+          setGroupQuestActionState({ busy: false, questId: "invite", message: null, error: "Could not confirm the invite join. Check My Multiplayer before trying again." });
+          return;
+        }
+
+        // The join is acknowledged independently of the subsequent account reads.
+        try {
+          await Promise.resolve(onAccountUpdated());
+          await waitMs(450);
+          await Promise.resolve(onAccountUpdated());
+        } catch { /* Keep the confirmed join even when the account cannot refresh yet. */ }
+
+        setGroupQuestActionState({ busy: false, questId: "invite", message: typeof result.message === "string" && result.message.trim() ? result.message : "Joined Multiplayer Side Quest.", error: null, confirmedInviteQuestId: joinedQuestId });
+        setInviteKey((current) => current.trim() === payload?.inviteKey ? "" : current);
+        setJoinedMultiplayerId(joinedQuestId.startsWith("official-") ? null : joinedQuestId);
+        setOfficialMultiplayerId(joinedQuestId.startsWith("official-") ? joinedQuestId : null);
+        setPublicMultiplayerId(null);
+        return;
+      }
       await Promise.resolve(onAccountUpdated());
       if (action === "join" || action === "leave" || action === "update" || action === "remove-participant") {
         await waitMs(450);
@@ -8344,7 +8700,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
         customQuests={multiplayerCustomQuestCatalog}
         mode="joined"
         busy={groupQuestActionState.busy && groupQuestActionState.questId === joinedMultiplayerQuest?.id}
-        message={groupQuestActionState.questId === joinedMultiplayerQuest?.id ? groupQuestActionState.message : null}
+        message={groupQuestActionState.questId === joinedMultiplayerQuest?.id || (confirmedInviteQuestId && confirmedInviteQuestId === joinedMultiplayerQuest?.id) ? groupQuestActionState.message : null}
         error={groupQuestActionState.questId === joinedMultiplayerQuest?.id ? groupQuestActionState.error : null}
         onClose={() => setJoinedMultiplayerId(null)}
         onRefresh={() => joinedMultiplayerQuest ? void runGroupQuestAction(joinedMultiplayerQuest.id, "refresh") : undefined}
@@ -8365,7 +8721,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
         customQuests={multiplayerCustomQuestCatalog}
         mode={officialMultiplayerQuest?.joinState === "Joined" ? "joined" : "public"}
         busy={groupQuestActionState.busy && groupQuestActionState.questId === officialMultiplayerQuest?.id}
-        message={groupQuestActionState.questId === officialMultiplayerQuest?.id ? groupQuestActionState.message : null}
+        message={groupQuestActionState.questId === officialMultiplayerQuest?.id || (confirmedInviteQuestId && confirmedInviteQuestId === officialMultiplayerQuest?.id) ? groupQuestActionState.message : null}
         error={groupQuestActionState.questId === officialMultiplayerQuest?.id ? groupQuestActionState.error : null}
         onClose={() => setOfficialMultiplayerId(null)}
         onRefresh={() => officialMultiplayerQuest ? void runGroupQuestAction(officialMultiplayerQuest.id, "refresh") : undefined}
@@ -8627,7 +8983,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
           <Text style={styles.secondaryButtonText}>{groupQuestActionState.busy && groupQuestActionState.questId === "invite" ? "Joining..." : "Join with code"}</Text>
         </Pressable>
         {groupQuestActionState.questId === "invite" && groupQuestActionState.error ? <Text style={styles.errorCopy}>{groupQuestActionState.error}</Text> : null}
-        {groupQuestActionState.questId === "invite" && groupQuestActionState.message ? <Text style={styles.successCopy}>{groupQuestActionState.message}</Text> : null}
+        {groupQuestActionState.questId === "invite" && groupQuestActionState.message ? <Text style={styles.successCopy} accessibilityLiveRegion="polite">{groupQuestActionState.message}{confirmedInviteQuestId && !inviteJoinSynced ? " Your join is saved, but the table has not synced to your account yet. Refresh the app to load it rather than joining again." : ""}</Text> : null}
       </View>}
 
       <Modal visible={createOpen} animationType="slide" presentationStyle="fullScreen" onShow={createBuilderModalAccessibility.focusInitial} onRequestClose={createBuilderModalAccessibility.dismiss}>
@@ -8919,7 +9275,7 @@ function OfficialMultiplayerLeaderboardsScreen({ bootstrap, account, authBridge,
   const officialWeeks = signedInAccount?.officialGroupQuestWeeks ?? [];
   const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
   const [selectedWeekId, setSelectedWeekId] = useState<string | null>(null);
-  const selectedWeekArchiveCloseButtonRef = useRef<View>(null);
+  const selectedWeekArchiveCloseButtonRef = useRef<PressableRef>(null);
   const [groupQuestActionState, setGroupQuestActionState] = useState<{ busy: boolean; questId: string | null; message: string | null; error: string | null }>({ busy: false, questId: null, message: null, error: null });
   const allOfficialQuests = [...currentOfficialGroupQuests, ...previousOfficialGroupQuests, ...officialWeeks.flatMap((week) => week.quests)];
   const selectedQuest = selectedQuestId ? allOfficialQuests.find((quest) => quest.id === selectedQuestId) ?? null : null;
@@ -9177,7 +9533,61 @@ function MobileRatingPill({ value, compact = false, plus = true }: { value: numb
   );
 }
 
-function SelectedQuestDetailCard({
+function SelectedQuestDetailCard(props: {
+  challenge: MobileChallenge;
+  account: MobileAccountResponse | null;
+  authBridge: MobileAuthBridge;
+  onSelectTab: (tab: AppTab) => void;
+  onAccountUpdated: AccountUpdatedCallback;
+}) {
+  // Keep local guest progress out of Clerk identity and the account write lane.
+  const soloMode = resolveMobileSoloMode({ ...props.authBridge, accountAuthenticated: isAuthenticatedAccount(props.account) });
+  if (soloMode === "account") return <AccountQuestDetailCard {...props} />;
+  if (soloMode === "guest") return <GuestOfficialSoloCard key={props.challenge.id} challenge={props.challenge} />;
+  return <View style={compactStyles.stack}>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>{props.challenge.title}</Text>
+    <Text style={styles.sectionBody}>{props.challenge.objective}</Text>
+    <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={props.onAccountUpdated} onOpenAccount={() => props.onSelectTab("account")} />
+  </View>;
+}
+
+function SoloAccountPendingPanel({ authPending, onRetry, onOpenAccount }: { authPending: boolean; onRetry: AccountUpdatedCallback; onOpenAccount: () => void }) {
+  return <View style={compactStyles.heroPanel} accessibilityLiveRegion="polite">
+    <Text accessibilityRole="header" style={compactStyles.heroTitle}>{authPending ? "Checking sign-in status…" : "Account details are unavailable."}</Text>
+    <Text style={compactStyles.heroCopy}>{authPending ? "Wait for sign-in status before starting or viewing Solo progress." : "You are still signed in. Retry loading your account details or open Account for account controls. Your local Solo progress remains separate."}</Text>
+    {!authPending ? <>
+      <Pressable accessibilityRole="button" accessibilityLabel="Retry account details" style={styles.secondaryButtonWide} onPress={() => void onRetry()}>
+        <Text style={styles.secondaryButtonText}>Retry account details</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open account controls" style={styles.secondaryButtonWide} onPress={onOpenAccount}>
+        <Text style={styles.secondaryButtonText}>Open account</Text>
+      </Pressable>
+    </> : null}
+  </View>;
+}
+
+function useAccountSoloStartConfirmation(targetId: string | null, accountActiveQuest: MobileAccountState["activeQuest"], eligible: boolean, isSessionCurrent?: () => boolean) {
+  const controller = useMemo(createAccountSoloStartConfirmation, []);
+  const activeId = accountActiveQuest && !accountActiveQuest.completed ? accountActiveQuest.id : null;
+  const activeStartedAt = activeId ? accountActiveQuest?.startedAt ?? null : null;
+  useLayoutEffect(() => {
+    if (eligible && targetId) controller.select({ targetId, activeId, activeStartedAt, isSessionCurrent });
+    return () => controller.close();
+  }, [controller, eligible, targetId, activeId, activeStartedAt, isSessionCurrent]);
+
+  function request(start: () => Promise<void>) {
+    if (!eligible || !targetId) return;
+    return controller.request({ targetId, activeId, activeStartedAt, isSessionCurrent }, start, ({ cancel, confirm }) => {
+      Alert.alert("Replace your current Side Quest?", "Starting this Side Quest replaces your current unfinished run and changes which rules Side Quest Chess checks after your next public game. Your existing quest stays available and completed Coats of Arms are kept.", [
+        { text: "Keep current Side Quest", style: "cancel", onPress: cancel },
+        { text: "Switch Side Quest", style: "destructive", onPress: () => void confirm() },
+      ], { cancelable: true, onDismiss: cancel });
+    });
+  }
+  return { request, close: controller.close };
+}
+
+function AccountQuestDetailCard({
   challenge,
   account,
   authBridge,
@@ -9197,6 +9607,7 @@ function SelectedQuestDetailCard({
   const authenticated = isAuthenticatedAccount(account);
   const completed = authenticated ? account.progress.completedChallengeIds.includes(challenge.id) : false;
   const activeQuest = authenticated && account.activeQuest?.id === challenge.id ? account.activeQuest : null;
+  const startConfirmation = useAccountSoloStartConfirmation(challenge.id, authenticated ? account.activeQuest : null, authenticated && authBridge.isSignedIn && !completed && !activeQuest, authBridge.isSessionCurrent);
   const badgeSource = getChallengeCoatImageSource(challenge);
   const glowSource = getChallengeCoatGlowSource(challenge.id);
   const glowColor = getSafeBadgeColors(challenge).glow;
@@ -9240,10 +9651,14 @@ function SelectedQuestDetailCard({
     try {
       const sessionToken = await authBridge.getSessionToken();
       const result = await runMobileQuestAction({ sessionToken, action, challengeId: challenge.id, gameId: action === "submit" ? explicitGameId : undefined });
-      const nextAccount = await Promise.resolve(onAccountUpdated());
-      const coercedAccount = coerceAccountResponse(nextAccount);
-      const refreshedReceipt = isAuthenticatedAccount(coercedAccount) && coercedAccount.latestReceipt?.challengeId === challenge.id ? coercedAccount.latestReceipt : null;
-      setActionState({ busy: false, message: action === "check" || action === "submit" ? getCheckActionMessage(refreshedReceipt) : result.message, error: null });
+      let message: string;
+      if (action === "check" || action === "submit") {
+        message = await resolveMobileSoloProofFeedback({ acknowledgement: result, challengeId: challenge.id, action, previousReceipt: authenticated ? account.latestReceipt : null, refreshAccount: onAccountUpdated, formatReceipt: getCheckActionMessage });
+      } else {
+        await Promise.resolve(onAccountUpdated());
+        message = result.message;
+      }
+      setActionState({ busy: false, message, error: null });
       if (action === "start") {
         onSelectTab("home");
       }
@@ -9363,7 +9778,7 @@ function SelectedQuestDetailCard({
                 </Pressable>
               </>
             ) : (
-              <Pressable accessibilityRole="button" accessibilityLabel="Start this Side Quest" accessibilityState={{ disabled: actionState.busy }} style={styles.primaryButton} disabled={actionState.busy} onPress={() => void runAction("start")}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Start this Side Quest" accessibilityState={{ disabled: actionState.busy }} style={styles.primaryButton} disabled={actionState.busy} onPress={() => { if (!actionState.busy) void startConfirmation.request(() => runAction("start")); }}>
                 <Text style={styles.primaryButtonText}>{actionState.busy ? "Starting..." : "Start this Side Quest"}</Text>
               </Pressable>
             )}
@@ -9384,6 +9799,8 @@ function CustomSideQuestDetailModal({
   quest,
   visible,
   active,
+  accountActiveQuest,
+  isSessionCurrent,
   completed,
   completedAt,
   latestReceipt,
@@ -9406,6 +9823,8 @@ function CustomSideQuestDetailModal({
   quest: CustomLibraryQuest | null;
   visible: boolean;
   active: boolean;
+  accountActiveQuest: MobileAccountState["activeQuest"];
+  isSessionCurrent?: () => boolean;
   completed: boolean;
   completedAt: string | null;
   latestReceipt?: MobileAccountState["latestReceipt"] | null;
@@ -9433,11 +9852,12 @@ function CustomSideQuestDetailModal({
   const [manageBusy, setManageBusy] = useState<"duplicate" | "delete" | "state" | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
-  const closeButtonRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
+  const lifecycle = quest?.lifecycle ?? "published";
+  const canStart = lifecycle === "published";
+  const startConfirmation = useAccountSoloStartConfirmation(quest?.id ?? null, accountActiveQuest, visible && signedIn && Boolean(quest) && !active && !completed && canStart, isSessionCurrent);
   if (!quest) return null;
   const badgeSource = getCustomQuestImageSource(quest.badgeImageUrl);
-  const lifecycle = quest.lifecycle ?? "published";
-  const canStart = lifecycle === "published";
   const statusLabel = getCustomLifecycleStatus(quest, active ? quest.id : null, completed);
   const ruleDetails = getCustomRuleDetailLines(quest.config, quest.summary);
   const canManageQuest = Boolean(onEdit || onSaveState || onDelete);
@@ -9455,6 +9875,11 @@ function CustomSideQuestDetailModal({
     } finally {
       setBusy(false);
     }
+  }
+
+  function closeDetail() {
+    startConfirmation.close();
+    onClose();
   }
 
   function confirmProofReset() {
@@ -9559,11 +9984,11 @@ function CustomSideQuestDetailModal({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onShow={focusCloseButton} onRequestClose={onClose}>
-      <SafeAreaView style={compactStyles.detailScreen} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onShow={focusCloseButton} onRequestClose={closeDetail}>
+      <SafeAreaView style={compactStyles.detailScreen} accessibilityViewIsModal onAccessibilityEscape={closeDetail}>
         <LinearGradient colors={["#352021", "#171011", colors.bg]} style={StyleSheet.absoluteFill} />
         <View style={compactStyles.detailTopBar}>
-          <Pressable ref={closeButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailCloseButton} onPress={onClose}>
+          <Pressable ref={closeButtonRef} accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailCloseButton} onPress={closeDetail}>
             <MaterialCommunityIcons name="close" size={23} color={colors.paper} />
           </Pressable>
         </View>
@@ -9678,11 +10103,11 @@ function CustomSideQuestDetailModal({
               <Text style={compactStyles.detailPrimaryButtonText}>Sign in</Text>
             </Pressable>
           ) : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Pick custom Side Quest" accessibilityState={{ disabled: busy || !canStart }} style={[compactStyles.detailPrimaryButton, (busy || !canStart) ? compactStyles.disabledAction : null]} disabled={busy || !canStart} onPress={() => void handleStart()}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Pick custom Side Quest" accessibilityState={{ disabled: busy || !canStart }} style={[compactStyles.detailPrimaryButton, (busy || !canStart) ? compactStyles.disabledAction : null]} disabled={busy || !canStart} onPress={() => { if (!busy && canStart) void startConfirmation.request(handleStart); }}>
               <Text style={compactStyles.detailPrimaryButtonText}>{busy ? "Picking..." : !canStart ? "Publish to play" : "Pick this Side Quest"}</Text>
             </Pressable>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailQuietButton} onPress={onClose}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close custom Side Quest detail" style={compactStyles.detailQuietButton} onPress={closeDetail}>
             <Text style={compactStyles.detailQuietButtonText}>Back to list</Text>
           </Pressable>
           {onViewCreator && quest.creatorName ? (
@@ -10474,7 +10899,7 @@ function ChessUsernameEditor({
 }: {
   account: MobileAccountState;
   authBridge: MobileAuthBridge;
-  onSaved: () => void;
+  onSaved: AccountUpdatedCallback;
   focusRequest?: { provider: ChessAccountProvider; token: number } | null;
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
@@ -10484,15 +10909,25 @@ function ChessUsernameEditor({
   const [chessComUsername, setChessComUsername] = useState(account.chessAccounts.chessComUsername ?? "");
   const [saving, setSaving] = useState(false);
   const { message, error, setMessage, setError } = useAccessibleActionFeedback();
-  const lichessInputRef = useRef<TextInput>(null);
-  const chessComInputRef = useRef<TextInput>(null);
+  const lichessInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const chessComInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const savedFields = useRef({ runnerDisplayName, runnerBio, lichessUsername, chessComUsername });
 
   useEffect(() => {
-    setRunnerDisplayName(account.profile.displayName ?? "");
-    setRunnerBio(account.profile.bio ?? "");
-    setLichessUsername(account.chessAccounts.lichessUsername ?? "");
-    setChessComUsername(account.chessAccounts.chessComUsername ?? "");
-  }, [account.chessAccounts.chessComUsername, account.chessAccounts.lichessUsername, account.profile.bio, account.profile.displayName]);
+    // A refresh may finish while another edit is already in progress.
+    const previous = savedFields.current;
+    const next = {
+      runnerDisplayName: account.profile.displayName ?? "",
+      runnerBio: account.profile.bio ?? "",
+      lichessUsername: account.chessAccounts.lichessUsername ?? "",
+      chessComUsername: account.chessAccounts.chessComUsername ?? "",
+    };
+    setRunnerDisplayName((current) => current === previous.runnerDisplayName ? next.runnerDisplayName : current);
+    setRunnerBio((current) => current === previous.runnerBio ? next.runnerBio : current);
+    setLichessUsername((current) => current === previous.lichessUsername ? next.lichessUsername : current);
+    setChessComUsername((current) => current === previous.chessComUsername ? next.chessComUsername : current);
+    savedFields.current = next;
+  }, [account]);
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -10514,8 +10949,12 @@ function ChessUsernameEditor({
     try {
       const sessionToken = authBridge.isSignedIn ? await authBridge.getSessionToken() : null;
       const result = await updateMobileChessUsernames({ sessionToken, runnerDisplayName, runnerBio, lichessUsername, chessComUsername });
+      if (result.ok === true) {
+        // Only the acknowledged submission is saved; typing during the request is still a draft.
+        savedFields.current = { runnerDisplayName, runnerBio, lichessUsername, chessComUsername };
+      }
       setMessage(result.message || "Profile saved.");
-      onSaved();
+      await onSaved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save chess usernames.");
     } finally {
@@ -10595,6 +11034,7 @@ function PasswordAuthPanel({ authBridge, onAccountUpdated }: { authBridge: Mobil
   const [pendingResetIdentifier, setPendingResetIdentifier] = useState<string | null>(null);
   const [resetCodeVerified, setResetCodeVerified] = useState(false);
   const [busy, setBusy] = useState(false);
+  const requestInFlight = useRef(false);
   const { message, error, setMessage, setError } = useAccessibleActionFeedback();
   const passwordAuthAvailable = Boolean(authBridge.startPasswordSignIn && authBridge.startPasswordSignUp);
   const passwordResetAvailable = Boolean(authBridge.startPasswordReset && authBridge.verifyPasswordResetCode && authBridge.completePasswordReset);
@@ -10618,7 +11058,42 @@ function PasswordAuthPanel({ authBridge, onAccountUpdated }: { authBridge: Mobil
     setVerificationCode("");
   }
 
+  function choosePasswordMode(next: "sign-in" | "sign-up" | "reset") {
+    if (requestInFlight.current) return;
+    setMode(next);
+    resetVerificationState();
+    setPassword("");
+    setMessage(null);
+    setError(null);
+  }
+
+  function changeIdentifier(value: string) {
+    if (requestInFlight.current) return;
+    setIdentifier(value);
+    resetVerificationState();
+  }
+
+  function changePassword(value: string) {
+    if (requestInFlight.current) return;
+    setPassword(value);
+    if (mode !== "reset") resetVerificationState();
+  }
+
+  function changeVerificationCode(value: string) {
+    if (requestInFlight.current) return;
+    setVerificationCode(value);
+  }
+
   async function submitPasswordAuth() {
+    // Disable controls visually on the next render and fence callbacks already
+    // queued by native inputs or a second tap before that render commits.
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    try { await performPasswordAuth(); }
+    finally { requestInFlight.current = false; }
+  }
+
+  async function performPasswordAuth() {
     const cleanIdentifier = identifier.trim();
     if (mode === "reset") {
       if (!passwordResetAvailable) {
@@ -10761,34 +11236,34 @@ function PasswordAuthPanel({ authBridge, onAccountUpdated }: { authBridge: Mobil
   return (
     <View style={styles.passwordAuthPanel} accessibilityLabel="Username and password sign in">
       <View style={styles.passwordAuthModeRow} accessibilityRole="radiogroup" accessibilityLabel="Password account mode">
-        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Sign in" accessibilityState={{ checked: mode === "sign-in" || mode === "reset" }} style={[styles.passwordAuthModeButton, (mode === "sign-in" || mode === "reset") && styles.passwordAuthModeButtonActive]} onPress={() => { setMode("sign-in"); resetVerificationState(); setPassword(""); setMessage(null); setError(null); }}>
+        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Sign in" accessibilityState={{ checked: mode === "sign-in" || mode === "reset", disabled: busy }} disabled={busy} style={[styles.passwordAuthModeButton, (mode === "sign-in" || mode === "reset") && styles.passwordAuthModeButtonActive, busy && compactStyles.disabledAction]} onPress={() => choosePasswordMode("sign-in")}>
           <Text style={[styles.passwordAuthModeText, (mode === "sign-in" || mode === "reset") && styles.passwordAuthModeTextActive]}>Sign in</Text>
         </Pressable>
-        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Create account" accessibilityState={{ checked: mode === "sign-up" }} style={[styles.passwordAuthModeButton, mode === "sign-up" && styles.passwordAuthModeButtonActive]} onPress={() => { setMode("sign-up"); resetVerificationState(); setPassword(""); setMessage(null); setError(null); }}>
+        <Pressable accessibilityRole="radio" accessibilityLabel="Password account mode: Create account" accessibilityState={{ checked: mode === "sign-up", disabled: busy }} disabled={busy} style={[styles.passwordAuthModeButton, mode === "sign-up" && styles.passwordAuthModeButtonActive, busy && compactStyles.disabledAction]} onPress={() => choosePasswordMode("sign-up")}>
           <Text style={[styles.passwordAuthModeText, mode === "sign-up" && styles.passwordAuthModeTextActive]}>Create</Text>
         </Pressable>
       </View>
       <View style={styles.inputStack}>
         <Text style={styles.inputLabel}>{mode === "reset" ? "Account email address" : "Email or username"}</Text>
-        <TextInput {...passwordAuthFieldSemantics.identifier} value={identifier} placeholder="you@example.com" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!waitingForVerification && !waitingForSignInSecondFactor && !waitingForResetCode} keyboardType="email-address" style={styles.textInput} onChangeText={(value) => { setIdentifier(value); resetVerificationState(); }} />
+        <TextInput {...passwordAuthFieldSemantics.identifier} value={identifier} placeholder="you@example.com" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!busy && !waitingForVerification && !waitingForSignInSecondFactor && !waitingForResetCode} keyboardType="email-address" style={styles.textInput} onChangeText={changeIdentifier} />
       </View>
       {(mode !== "reset" || resetCodeVerified) && !waitingForSignInSecondFactor ? (
         <View style={styles.inputStack}>
           <Text style={styles.inputLabel}>{mode === "reset" ? "New password" : "Password"}</Text>
-          <TextInput {...passwordAuthFieldSemantics.password} value={password} placeholder="At least 8 characters" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!waitingForVerification} secureTextEntry style={styles.textInput} onChangeText={(value) => { setPassword(value); if (mode !== "reset") resetVerificationState(); }} />
+          <TextInput {...passwordAuthFieldSemantics.password} value={password} placeholder="At least 8 characters" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!busy && !waitingForVerification} secureTextEntry style={styles.textInput} onChangeText={changePassword} />
         </View>
       ) : null}
       {waitingForVerification || waitingForSignInSecondFactor || (waitingForResetCode && !resetCodeVerified) ? (
         <View style={styles.inputStack}>
           <Text style={styles.inputLabel}>Verification code</Text>
-          <TextInput {...passwordAuthFieldSemantics.verificationCode} value={verificationCode} placeholder="6-digit email code" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} keyboardType="number-pad" style={styles.textInput} onChangeText={setVerificationCode} />
+          <TextInput {...passwordAuthFieldSemantics.verificationCode} value={verificationCode} placeholder="6-digit email code" placeholderTextColor="rgba(255,247,232,.42)" autoCapitalize="none" autoCorrect={false} editable={!busy} keyboardType="number-pad" style={styles.textInput} onChangeText={changeVerificationCode} />
         </View>
       ) : null}
       <Pressable accessibilityRole="button" accessibilityLabel={submitLabel} accessibilityState={{ disabled: busy || (mode === "reset" ? !passwordResetAvailable : !passwordAuthAvailable) }} style={[styles.secondaryButtonWide, (busy || (mode === "reset" ? !passwordResetAvailable : !passwordAuthAvailable)) && compactStyles.disabledAction]} disabled={busy || (mode === "reset" ? !passwordResetAvailable : !passwordAuthAvailable)} onPress={() => void submitPasswordAuth()}>
         <Text style={styles.secondaryButtonText}>{busy ? "Working..." : submitLabel}</Text>
       </Pressable>
       {mode === "sign-in" ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Forgot password?" onPress={() => { setMode("reset"); resetVerificationState(); setPassword(""); setMessage(null); setError(null); }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Forgot password?" accessibilityState={{ disabled: busy }} disabled={busy} style={busy ? compactStyles.disabledAction : undefined} onPress={() => choosePasswordMode("reset")}>
           <Text style={styles.microcopy}>Forgot password?</Text>
         </Pressable>
       ) : null}
@@ -11207,6 +11682,15 @@ const compactStyles = StyleSheet.create({
   celebrationCloseButton: { position: "absolute", top: 12, right: 12, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,247,232,.10)" },
   stack: { gap: 8 },
   freshShell: { gap: 12 },
+  homeDashboardColumns: { gap: 12 },
+  homeDashboardColumnsWide: { flexDirection: "row", alignItems: "flex-start", gap: TODAY_DASHBOARD_PANE_GAP, alignSelf: "center", width: "100%", maxWidth: TODAY_DASHBOARD_MAX_WIDTH },
+  homeDashboardPane: { gap: 12, minWidth: 0 },
+  homeDashboardPaneWide: { flex: 1, minWidth: 0 },
+  // Both panels retain their floating coat/seal art. Align the initial card tops.
+  homeDashboardSecondaryWide: { paddingTop: 62 },
+  homeGuestColumnsWide: { paddingHorizontal: 0 },
+  homeGuestPane: { alignItems: "center", gap: 10, minWidth: 0 },
+  homeGuestActionsWide: { padding: 12, borderRadius: 20, backgroundColor: "rgba(255,247,232,.064)", borderWidth: 1, borderColor: "rgba(255,247,232,.14)" },
   freshHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 2, paddingTop: 0 },
   freshHeaderMenuAligned: { height: 40, marginTop: -46, marginBottom: 6, justifyContent: "center", position: "relative" },
   freshHeaderCentered: { flexDirection: "column", justifyContent: "center", gap: 6, paddingHorizontal: 12 },
@@ -11232,7 +11716,7 @@ const compactStyles = StyleSheet.create({
   homeMenuSpacer: { width: 40, height: 40 },
   homeMenuOverlay: { flex: 1, backgroundColor: "rgba(14,10,7,.018)", justifyContent: "flex-start", alignItems: "stretch", paddingTop: 112, paddingHorizontal: 18 },
   globalMenuOverlay: { paddingHorizontal: 16 },
-  homeMenuBackdrop: { ...StyleSheet.absoluteFillObject, zIndex: 0, elevation: 0 },
+  homeMenuBackdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 0, elevation: 0 },
   homeMenuPanel: { alignSelf: "flex-start", width: 232, marginLeft: 2, gap: 2, paddingVertical: 4, paddingHorizontal: 4, borderRadius: 13, backgroundColor: "rgba(78,54,33,.93)", borderWidth: 1, borderColor: "rgba(245,200,106,.16)", shadowColor: "#000", shadowOpacity: .10, shadowRadius: 7, shadowOffset: { width: 0, height: 5 }, zIndex: 2, elevation: 8 },
   homeMenuItems: { gap: 2 },
   homeMenuItem: { minHeight: 30, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 9, backgroundColor: "transparent" },
@@ -11341,6 +11825,18 @@ const compactStyles = StyleSheet.create({
   homeFeatureMetaRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 2 },
   homeFeatureMeta: { overflow: "hidden", color: "rgba(255,247,232,.82)", fontSize: 9, lineHeight: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: .42, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, backgroundColor: "rgba(255,247,232,.065)", borderWidth: 1, borderColor: "rgba(255,247,232,.1)" },
   appRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,.065)" },
+  catalogRowSelected: { backgroundColor: "rgba(245,200,106,.13)", borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: 9 },
+  catalogSplit: { flexDirection: "row", alignItems: "flex-start", gap: QUEST_CATALOG_PANE_GAP },
+  catalogListColumn: { flexGrow: 0, flexShrink: 0, minWidth: 0 },
+  catalogListHidden: { display: "none" },
+  catalogPreviewColumn: { flexGrow: 0, flexShrink: 0, minWidth: 0 },
+  catalogPreviewCompact: { gap: 8, minWidth: 0 },
+  catalogPreviewCard: { gap: 12, padding: 14, borderRadius: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: "rgba(245,200,106,.25)" },
+  catalogPreviewHero: { gap: 6, alignItems: "center" },
+  catalogPreviewCoat: { width: 94, height: 104 },
+  catalogPreviewTitle: { color: colors.paper, fontSize: 24, fontWeight: "900", textAlign: "center" },
+  catalogPreviewHeading: { color: colors.paper, fontSize: 16, fontWeight: "900" },
+  catalogPreviewDescription: { color: colors.paper, fontSize: 14, lineHeight: 20, fontWeight: "700" },
   rowCoatFrame: { width: 32, height: 36, alignItems: "center", justifyContent: "center", overflow: "visible" },
   rowCoatGlowImage: { position: "absolute", width: 44, height: 48, opacity: .62, transform: [{ translateY: 3 }] },
   rowCoatSoftGlow: { position: "absolute", width: 50, height: 54, opacity: .9, transform: [{ translateY: 2 }] },
@@ -11775,7 +12271,7 @@ const styles = StyleSheet.create({
   appGradientLayer: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   appWatermarkFrame: { position: "absolute", left: -118, top: 104, width: 620, height: 620, opacity: 0.025 },
   appWatermarkImage: { width: "100%", height: "100%" },
-  content: { gap: 7, padding: 10, paddingTop: 56, paddingBottom: 86 },
+  content: { gap: 7, padding: MOBILE_CONTENT_HORIZONTAL_PADDING, paddingTop: 56, paddingBottom: 86 },
   scrollHintFrame: { flex: 1 },
   scrollHintLayer: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   scrollHintPill: { position: "absolute", right: 10, minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,247,232,.12)", backgroundColor: "rgba(255,247,232,.055)", opacity: 0.56 },

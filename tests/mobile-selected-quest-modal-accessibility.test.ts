@@ -46,7 +46,7 @@ test("accessibility escape closes the native selected Side Quest modal", async (
 test("native selected Side Quest modal moves screen-reader focus to its close button", async () => {
   const modal = await readSelectedQuestDetailModalSource();
 
-  assert.match(modal, /const selectedQuestCloseButtonRef = useRef<View>\(null\)/);
+  assert.match(modal, /const selectedQuestCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     modal,
     /function focusSelectedQuestCloseButton\(\) \{\s*const nodeHandle = findNodeHandle\(selectedQuestCloseButtonRef\.current\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/,

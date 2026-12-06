@@ -16,6 +16,25 @@ export type SoloCheckActionResult =
   | (SoloCheckResult & { message: string; error: null })
   | { status: "error"; completion: null; message: null; error: string };
 
+type SoloCheckAction = (previousState: SoloCheckActionResult, formData: FormData) => Promise<SoloCheckActionResult>;
+
+// The server can return a normal proof error, but cannot handle loss of its
+// response on the client. Keep that uncertainty in the same inline UI state.
+export function createRecoverableSoloCheckAction(action: SoloCheckAction): SoloCheckAction {
+  return async (previousState, formData) => {
+    try {
+      return await action(previousState, formData);
+    } catch {
+      return {
+        status: "error",
+        completion: null,
+        message: null,
+        error: "Could not confirm the proof check. Reconnect if needed, then refresh this page to see any saved result before checking again.",
+      };
+    }
+  };
+}
+
 export async function runSoloCheckAction(
   check: () => Promise<SoloCheckResult>,
 ): Promise<SoloCheckActionResult> {

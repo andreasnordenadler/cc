@@ -53,6 +53,7 @@ export function MobileSupportComposer({
     }
 
     setState({ busy: true, message: null, error: null });
+    const unconfirmed = "Could not confirm your support message. Your draft is still here. Reconnect if needed, then check the Support conversation in another tab before sending again.";
 
     try {
       const diagnostics = getWebSupportDiagnostics(accountContext);
@@ -62,24 +63,33 @@ export function MobileSupportComposer({
         body: JSON.stringify({ message: `${trimmed}\n\n---\n${diagnostics}` }),
       });
       const result = await response.json().catch(() => null) as null | {
-        message?: string;
+        ok?: unknown;
+        message?: unknown;
         supportMessage?: MobileWebSupportMessage;
       };
+      const serverMessage = typeof result?.message === "string" && result.message.trim() ? result.message : null;
 
       if (!response.ok) {
-        throw new Error(result?.message ?? "Could not send the support note.");
+        setState({ busy: false, message: null, error: serverMessage ?? unconfirmed });
+        return;
       }
 
-      if (result?.supportMessage) {
-        setMessages((current) => [...current, result.supportMessage as MobileWebSupportMessage]);
+      const receipt = result?.supportMessage;
+      if (result?.ok !== true || !receipt || typeof receipt.id !== "string" || !receipt.id.trim()
+        || typeof receipt.at !== "string" || !Number.isFinite(Date.parse(receipt.at))
+        || typeof receipt.message !== "string" || !receipt.message.trim()
+        || receipt.source !== "website") {
+        setState({ busy: false, message: null, error: unconfirmed });
+        return;
       }
-      setMessage("");
-      setState({ busy: false, message: result?.message ?? "Message sent.", error: null });
-    } catch (error) {
+      setMessages((current) => [...current, receipt]);
+      setMessage((current) => current === message ? "" : current);
+      setState({ busy: false, message: serverMessage ?? "Message sent.", error: null });
+    } catch {
       setState({
         busy: false,
         message: null,
-        error: error instanceof Error ? error.message : "Could not send the support note.",
+        error: unconfirmed,
       });
     }
   }
@@ -121,8 +131,8 @@ export function MobileSupportComposer({
             value={message}
             onChange={(event) => setMessage(event.target.value)}
           />
-          {state.message ? <p className="sqc-inline-success">{state.message}</p> : null}
-          {state.error ? <p className="sqc-inline-error">{state.error}</p> : null}
+          {state.message ? <p className="sqc-inline-success" role="status">{state.message}</p> : null}
+          {state.error ? <p className="sqc-inline-error" role="alert">{state.error}</p> : null}
           <button type="submit" disabled={state.busy}>{state.busy ? "Sending..." : "Send support message"}</button>
           <button type="button" onClick={copySupportDetails}>Copy support details</button>
         </form>

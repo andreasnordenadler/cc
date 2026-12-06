@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("native signed-out Home exposes its sign-in prompt as a screen-reader heading", async () => {
+test("native signed-out Home exposes its guest Solo entry as a screen-reader heading", async () => {
   const source = await readFile(new URL("../apps/mobile/App.tsx", import.meta.url), "utf8");
   const dashboardStart = source.indexOf("function TodayDashboard(");
   const dashboardEnd = source.indexOf("function QuestBoardDashboard(", dashboardStart);
@@ -13,6 +13,6 @@ test("native signed-out Home exposes its sign-in prompt as a screen-reader headi
   const dashboard = source.slice(dashboardStart, dashboardEnd);
   assert.match(
     dashboard,
-    /<Text accessibilityRole="header" style=\{\[compactStyles\.freshSectionTitle, compactStyles\.centerText\]\}>Sign in to continue\.<\/Text>/,
+    /<Text accessibilityRole="header" style=\{\[compactStyles\.freshSectionTitle, compactStyles\.centerText\]\}>Start a Solo adventure\.<\/Text>/,
   );
 });

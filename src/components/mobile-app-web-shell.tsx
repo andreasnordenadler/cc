@@ -1,5 +1,6 @@
 import LatestGameNotice from "./latest-game-notice";
 import type { LatestGameVisibility } from "../../apps/mobile/src/home/latestGameNotice";
+import { describeMobileBoard, describeMobileBoardSquare } from "../../apps/mobile/src/proof/mobileBoardAccessibility";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
@@ -956,14 +957,28 @@ function ActiveSoloDetail({ activeSolo }: { activeSolo: ActiveSoloHome }) {
 }
 
 export function MiniChessBoard({ fen, highlightUci, orientation }: { fen?: string | null; highlightUci?: string | null; orientation?: "white" | "black" | null }) {
-  const squares = parseFenBoard(fen, orientation ?? "white");
-  const highlight = highlightUci ? [highlightUci.slice(0, 2), highlightUci.slice(2, 4)] : [];
+  const boardOrientation = orientation ?? "white";
+  const hasGamePosition = Boolean(fen?.trim());
+  const squares = parseFenBoard(fen?.trim(), boardOrientation);
+  const highlightedMove = hasGamePosition && highlightUci && /^[a-h][1-8][a-h][1-8](?:[qrbn])?$/i.test(highlightUci) ? highlightUci.toLowerCase() : null;
+  const highlight = highlightedMove ? [highlightedMove.slice(0, 2), highlightedMove.slice(2, 4)] : [];
+  const summary = describeMobileBoard({
+    purpose: hasGamePosition ? "Latest position" : "Starting position (no game position available)",
+    orientation: boardOrientation,
+    highlightedMove,
+    squares: squares.map((square) => ({ ...square, highlight: highlight.includes(square.square) })),
+  });
+  const occupiedSquares = squares.filter((square) => square.piece).map(describeMobileBoardSquare);
+  const boardDescription = occupiedSquares.length
+    ? `${summary} ${occupiedSquares.join("; ")}. All other squares are empty.`
+    : `${summary} All squares are empty.`;
 
   return (
-    <div className="sqc-mini-board" aria-label="Latest chess position">
+    <div className="sqc-mini-board" role="img" aria-label={boardDescription}>
       {squares.map((square, index) => (
         <span
           key={square.square}
+          aria-hidden="true"
           className={[
             "sqc-mini-square",
             (Math.floor(index / 8) + index) % 2 === 0 ? "light" : "dark",

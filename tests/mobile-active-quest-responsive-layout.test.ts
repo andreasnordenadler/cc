@@ -23,7 +23,7 @@ test("active quest proof summary stacks when enlarged text reduces usable width"
 test("all active quest proof states apply the responsive stacked layout", () => {
   assert.match(appSource, /useWindowDimensions/);
   assert.match(appSource, /shouldStackActiveQuestSummary/);
-  assert.equal(appSource.match(/const stackSummary = useActiveQuestSummaryLayout\(\);/g)?.length, 3);
+  assert.equal(appSource.match(/const stackSummary = useActiveQuestSummaryLayout\(summaryWidth\);/g)?.length, 3);
   assert.equal(appSource.match(/stackSummary && compactStyles\.currentSummaryPanelStacked/g)?.length, 3);
   assert.equal(appSource.match(/stackSummary && compactStyles\.currentProofTextBlockStacked/g)?.length, 3);
 });

@@ -50,7 +50,8 @@ test("the production Home refresh shows celebration only from a newly completed 
   const actionBody = actionSource.slice(actionSource.indexOf("async function runActiveChallengeCheck"));
   assert.match(actionBody, /buildSoloCheckResult/);
   assert.match(actionBody, /alreadyCompleted:\s*progress\.completedChallengeIds\.includes\(challenge\.id\)/);
-  assert.match(controlSource, /checkMode === "custom" \? checkActiveCustomSoloQuestAction : checkActiveChallengeWithResult/);
+  assert.match(controlSource, /const officialCheckAction = useOfficialSoloCheckAction\(\)/);
+  assert.match(controlSource, /checkMode === "custom" \? checkActiveCustomSoloQuestAction : officialCheckAction/);
   assert.match(controlSource, /useActionState\(checkAction, initialState\)/);
   assert.match(controlSource, /state\.status === "completed"/);
   assert.match(controlSource, /<SoloCompletionCelebration/);

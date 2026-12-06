@@ -39,6 +39,7 @@ export default function GroupQuestRefreshButton({
           }
           setRefreshing(true);
           setStatus(null);
+          const unconfirmed = "Could not confirm the proof check. Reconnect if needed, then refresh this page to see any saved result before checking again.";
           try {
             const response = await fetch(`/api/groupquests/${id}/refresh`, { method: "POST" });
             const payload = await response.json().catch(() => null);
@@ -50,17 +51,34 @@ export default function GroupQuestRefreshButton({
                   : payload?.error === "finished"
                     ? "Final standings are frozen for this Multiplayer Side Quest."
                     : "Could not refresh checks right now.");
-            } else if (Array.isArray(payload?.checks)) {
-              const passed = payload.checks.filter((check: { status?: string }) => check.status === "passed").length;
-              setStatus(`${passed} of ${payload.checks.length} Side Quests verified from your latest public games.`);
-              setRefreshing(false);
-              setCompletion(buildMultiplayerCompletion({
-                newlyPassedQuestIds: Array.isArray(payload.newlyPassedQuestIds) ? payload.newlyPassedQuestIds : [],
-                questDetails,
-              }));
+              return;
             }
-          } finally {
+
+            if (payload?.ok !== true || !Array.isArray(payload.checks) || !Array.isArray(payload.newlyPassedQuestIds)
+              || !payload.checks.every((check: unknown) => typeof check === "object" && check !== null
+                && "questId" in check && typeof check.questId === "string" && check.questId.length > 0 && "status" in check
+                && (check.status === "passed" || check.status === "failed" || check.status === "pending"))
+              || !payload.newlyPassedQuestIds.every((questId: unknown) => typeof questId === "string")) {
+              setStatus(unconfirmed);
+              return;
+            }
+
+            const passed = payload.checks.filter((check: { status: string }) => check.status === "passed");
+            const passedIds = new Set(passed.map((check: { questId: string }) => check.questId));
+            if (!payload.newlyPassedQuestIds.every((questId: string) => passedIds.has(questId))) {
+              setStatus(unconfirmed);
+              return;
+            }
+            setStatus(`${passed.length} of ${payload.checks.length} Side Quests verified from your latest public games.`);
+            setRefreshing(false);
+            setCompletion(buildMultiplayerCompletion({
+              newlyPassedQuestIds: payload.newlyPassedQuestIds,
+              questDetails,
+            }));
             router.refresh();
+          } catch {
+            setStatus(unconfirmed);
+          } finally {
             setRefreshing(false);
           }
         }}

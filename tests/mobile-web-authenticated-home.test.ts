@@ -145,7 +145,8 @@ test("Home wires nonofficial active Solo refresh to the custom-capable checker",
   ]);
 
   assert.match(shellSource, /<ActiveSoloActions checkMode=\{activeSolo\.source === "custom" \|\| activeSolo\.source === "community" \? "custom" : "official"\} \/>/);
-  assert.match(actionSource, /checkMode === "custom" \? checkActiveCustomSoloQuestAction : checkActiveChallengeWithResult/);
+  assert.match(actionSource, /const officialCheckAction = useOfficialSoloCheckAction\(\)/);
+  assert.match(actionSource, /checkMode === "custom" \? checkActiveCustomSoloQuestAction : officialCheckAction/);
 });
 
 test("completed Custom Solo on Home links directly to its accepted proof", async () => {
@@ -499,6 +500,40 @@ test("mini board assigns piece colors from FEN rather than square color", () => 
 
   assert.match(html, /sqc-mini-piece black/);
   assert.match(html, /sqc-mini-piece white/);
+});
+
+test("mini board gives screen readers the same position, orientation and highlighted move as sighted players", () => {
+  for (const orientation of ["white", "black"] as const) {
+    const html = renderToStaticMarkup(React.createElement(MiniChessBoard, {
+      fen: "4k3/8/8/4p3/8/8/8/4K3 w - - 0 1",
+      orientation,
+      highlightUci: "e7e5",
+    }));
+    assert.match(html, /class="sqc-mini-board" role="img"/);
+    const label = html.match(/role="img" aria-label="([^"]*)"/)?.[1] ?? "";
+    assert.match(label, new RegExp(`shown from ${orientation === "black" ? "Black" : "White"}`));
+    assert.match(label, /3 pieces\. Highlighted move: e7 to e5\./);
+    assert.match(label, /e1: White king/);
+    assert.match(label, /e8: Black king/);
+    assert.match(label, /e5: Black pawn/);
+    assert.match(label, /All other squares are empty/);
+    assert.equal((html.match(/aria-hidden="true"/g) ?? []).length, 64);
+    assert.equal((html.match(/class="sqc-mini-square (?:light|dark) highlight"/g) ?? []).length, 2);
+  }
+});
+
+test("mini board identifies its starting-position placeholder rather than reporting a nonexistent game", () => {
+  const html = renderToStaticMarkup(React.createElement(MiniChessBoard, {
+    fen: null,
+    orientation: "black",
+    highlightUci: "e7e5",
+  }));
+  const label = html.match(/role="img" aria-label="([^"]*)"/)?.[1] ?? "";
+  assert.match(label, /Starting position \(no game position available\)/);
+  assert.match(label, /32 pieces\. No move squares highlighted\./);
+  assert.match(label, /e1: White king/);
+  assert.match(label, /e8: Black king/);
+  assert.doesNotMatch(html, /class="sqc-mini-square (?:light|dark) highlight"/);
 });
 
 test("active quest detail keeps a reachable deactivate control off the compact Home card", () => {

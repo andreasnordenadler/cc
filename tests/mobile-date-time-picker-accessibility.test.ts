@@ -355,7 +355,7 @@ test("accessibility escape dismisses the native iOS date and time spinner", asyn
 test("native iOS date and time spinner moves screen-reader focus to Done", async () => {
   const control = await readDateTimeControlSource();
 
-  assert.match(control, /const pickerDoneButtonRef = useRef<View>\(null\);/);
+  assert.match(control, /const pickerDoneButtonRef = useRef<PressableRef>\(null\);/);
   assert.match(
     control,
     /function focusNativePickerDoneButton\(\) \{\s*const nodeHandle = findNodeHandle\(pickerDoneButtonRef\.current\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/,
@@ -380,12 +380,12 @@ test("native iOS date and time spinner serializes open, close, and dismissal thr
   );
   assert.match(control, /const \[pickerModalVisible, setPickerModalVisible\] = useState\(false\);/);
   assert.match(control, /const \[pickerModalSessionId, setPickerModalSessionId\] = useState<number \| null>\(null\);/);
-  assert.match(control, /const dateButtonRef = useRef<View>\(null\);/);
-  assert.match(control, /const timeButtonRef = useRef<View>\(null\);/);
+  assert.match(control, /const dateButtonRef = useRef<PressableRef>\(null\);/);
+  assert.match(control, /const timeButtonRef = useRef<PressableRef>\(null\);/);
   assert.doesNotMatch(control, /pickerTriggerRef/);
   assert.match(
     control,
-    /createDateTimePickerModalSessionController<Exclude<NativeDateTimePickerTarget, null>, View \| null>\(\{[\s\S]*show: \(target, sessionId\) => \{[\s\S]*setPickerTarget\(target\);[\s\S]*setPickerModalSessionId\(sessionId\);[\s\S]*setPickerModalVisible\(true\);[\s\S]*hide: \(\) => setPickerModalVisible\(false\),[\s\S]*clear: \(\) => \{[\s\S]*setPickerTarget\(null\);[\s\S]*setPickerModalSessionId\(null\);[\s\S]*focus: \(trigger\) => \{[\s\S]*findNodeHandle\(trigger\)[\s\S]*AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\)/,
+    /createDateTimePickerModalSessionController<Exclude<NativeDateTimePickerTarget, null>, PressableRef \| null>\(\{[\s\S]*show: \(target, sessionId\) => \{[\s\S]*setPickerTarget\(target\);[\s\S]*setPickerModalSessionId\(sessionId\);[\s\S]*setPickerModalVisible\(true\);[\s\S]*hide: \(\) => setPickerModalVisible\(false\),[\s\S]*clear: \(\) => \{[\s\S]*setPickerTarget\(null\);[\s\S]*setPickerModalSessionId\(null\);[\s\S]*focus: \(trigger\) => \{[\s\S]*findNodeHandle\(trigger\)[\s\S]*AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\)/,
   );
   assert.match(
     control,

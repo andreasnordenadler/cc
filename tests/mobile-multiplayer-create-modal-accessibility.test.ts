@@ -46,7 +46,7 @@ test("accessibility escape uses the Multiplayer creator discard guard", async ()
 test("native Multiplayer creator modal moves screen-reader focus to its close button", async () => {
   const screen = await readMultiplayerCreateModalSource();
 
-  assert.match(screen, /const createBuilderCloseButtonRef = useRef<View>\(null\)/);
+  assert.match(screen, /const createBuilderCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     screen,
     /const createBuilderModalAccessibility = createModalAccessibilityController\(\{[\s\S]*getInitialFocusTarget: \(\) => createBuilderCloseButtonRef\.current,[\s\S]*findNodeHandle,[\s\S]*setAccessibilityFocus: AccessibilityInfo\.setAccessibilityFocus,[\s\S]*\}\);/,

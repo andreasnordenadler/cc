@@ -119,6 +119,8 @@ export default function MobileCustomCreateForm({ signedIn, initialQuest = null }
   const [leaveIntent, setLeaveIntent] = useState<CustomDraftLeaveIntent | null>(null);
   const leaveTrigger = useRef<HTMLElement | null>(null);
   const [saving, setSaving] = useState(false);
+  const saveInFlight = useRef(false);
+  const [savedDestination, setSavedDestination] = useState<string | null>(null);
   const [activeBuilderStage, setActiveBuilderStage] = useState<"custom-builder-conditions" | "custom-builder-identity" | "custom-builder-save">("custom-builder-conditions");
   const [error, setError] = useState("");
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
@@ -273,6 +275,7 @@ export default function MobileCustomCreateForm({ signedIn, initialQuest = null }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!hydrated || saveInFlight.current) return;
     setError("");
     let body;
     try {
@@ -306,22 +309,35 @@ export default function MobileCustomCreateForm({ signedIn, initialQuest = null }
       }
       return;
     }
+    saveInFlight.current = true;
     setSaving(true);
+    let confirmed = false;
     try {
       const response = await fetch("/api/mobile/custom-quests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json().catch(() => null);
       const destination = response.ok ? initialState ? getCustomEditDestination(result, initialState.id) : getCustomCreateDestination(result) : null;
-      if (!destination) { setError(getCustomSaveErrorMessage(body.lifecycle, response.status, result)); setSaving(false); return; }
-      if (editingLocalDraftId) tryRemoveLocalCustomDraft(window.localStorage, editingLocalDraftId);
+      if (!destination) { setError(getCustomSaveErrorMessage(body.lifecycle, response.status, result)); return; }
+      confirmed = true;
+      setSavedDestination(destination);
       allowNavigation.current = true;
-      window.location.assign(destination);
+      try {
+        if (editingLocalDraftId) tryRemoveLocalCustomDraft(window.localStorage, editingLocalDraftId);
+        window.location.assign(destination);
+      } catch {
+        // The account save is already confirmed; keep its manual library link.
+      }
     } catch {
       setError(getCustomSaveErrorMessage(body.lifecycle, 0, null));
-      setSaving(false);
+    } finally {
+      if (!confirmed) {
+        saveInFlight.current = false;
+        setSaving(false);
+      }
     }
   }
 
   return <form className="sqc-native-card sqc-custom-builder-card" aria-label="Custom Side Quest builder" onSubmit={submit}>
+    <fieldset className="sqc-hydration-gate" disabled={!hydrated || saving}>
     <div className="sqc-custom-builder-setup">
       <nav className="sqc-custom-builder-steps" aria-label="Custom Side Quest builder steps">
         <span>Workbench</span>
@@ -430,8 +446,10 @@ export default function MobileCustomCreateForm({ signedIn, initialQuest = null }
       <p>Identity and ownership come from your signed-in Side Quest Chess session. Published quests require at least one supported condition.</p>
     </> : <p className="sqc-local-draft-notice">This private draft is saved only in this browser. Sign in later to publish it or use proof.</p>}
     {error ? <p className="groupquest-join-error" role="alert">{error}</p> : null}
-      <button className="sqc-create-footer-button" disabled={saving} id="custom-builder-save" type="submit">{saving ? "Saving…" : initialState ? "Save Rule Changes" : signedIn ? "Save Custom Side Quest" : "Save Draft Locally"}</button>
+      <button className="sqc-create-footer-button" disabled={saving} id="custom-builder-save" type="submit">{savedDestination ? "Saved" : saving ? "Saving…" : initialState ? "Save Rule Changes" : signedIn ? "Save Custom Side Quest" : "Save Draft Locally"}</button>
+      {savedDestination ? <p className="sqc-action-success" role="status">Side Quest saved. <a href={savedDestination}>Open your saved Side Quest library</a></p> : null}
     </div>
+    </fieldset>
     {leaveIntent ? <CustomDraftLeaveDialog
       onDismiss={() => setLeaveIntent(null)}
       onDiscard={discardChanges}

@@ -1,3 +1,5 @@
+import { appleAuthResourceDiagnostic, appleAuthStep, reportAppleAuth, type AppleAuthReporter } from "./appleAuthDiagnostics";
+
 type AppleSignInCompletionState = "complete" | "canceled" | "fallback";
 
 type AppleSignInWithOAuthFallbackParams<TNativeResult, TOAuthResult> = {
@@ -5,6 +7,7 @@ type AppleSignInWithOAuthFallbackParams<TNativeResult, TOAuthResult> = {
   completeNative: (result: TNativeResult) => Promise<AppleSignInCompletionState>;
   startOAuth: () => Promise<TOAuthResult>;
   completeOAuth: (result: TOAuthResult) => Promise<AppleSignInCompletionState>;
+  onDiagnostic?: AppleAuthReporter;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,23 +47,32 @@ export async function runAppleSignInWithOAuthFallback<TNativeResult, TOAuthResul
   completeNative,
   startOAuth,
   completeOAuth,
+  onDiagnostic,
 }: AppleSignInWithOAuthFallbackParams<TNativeResult, TOAuthResult>): Promise<"native" | "oauth" | "canceled"> {
+  const runOAuth = async (): Promise<"oauth" | "canceled"> => {
+    const oauthResult = await appleAuthStep("oauth_flow", startOAuth, onDiagnostic);
+    reportAppleAuth(onDiagnostic, { stage: "oauth_flow", outcome: "returned" });
+    if (isRecord(oauthResult)) {
+      if (oauthResult.signIn) reportAppleAuth(onDiagnostic, appleAuthResourceDiagnostic("clerk_sign_in", oauthResult.signIn));
+      if (oauthResult.signUp) reportAppleAuth(onDiagnostic, appleAuthResourceDiagnostic("clerk_sign_up", oauthResult.signUp));
+    }
+    const completion = await appleAuthStep("oauth_activation", () => completeOAuth(oauthResult), onDiagnostic);
+    reportAppleAuth(onDiagnostic, { stage: "oauth_activation", outcome: completion === "complete" ? "complete" : "returned" });
+    return completion === "complete" ? "oauth" : "canceled";
+  };
   let nativeResult: TNativeResult;
   try {
     nativeResult = await startNative();
   } catch (caught) {
     if (!isAuthorizationInvalidRecord(caught)) throw caught;
 
-    const oauthResult = await startOAuth();
-    const oauthCompletion = await completeOAuth(oauthResult);
-    return oauthCompletion === "complete" ? "oauth" : "canceled";
+    return runOAuth();
   }
 
-  const nativeCompletion = await completeNative(nativeResult);
+  const nativeCompletion = await appleAuthStep("native_activation", () => completeNative(nativeResult), onDiagnostic);
+  reportAppleAuth(onDiagnostic, { stage: "native_activation", outcome: nativeCompletion === "complete" ? "complete" : "returned" });
   if (nativeCompletion === "complete") return "native";
   if (nativeCompletion === "canceled") return "canceled";
 
-  const oauthResult = await startOAuth();
-  const oauthCompletion = await completeOAuth(oauthResult);
-  return oauthCompletion === "complete" ? "oauth" : "canceled";
+  return runOAuth();
 }

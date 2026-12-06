@@ -49,7 +49,7 @@ test("accessibility escape closes the native completion celebration", async () =
 test("native completion celebration moves screen-reader focus to its close button", async () => {
   const { component, modal } = await readCompletionCelebrationOverlaySource();
 
-  assert.match(component, /const celebrationCloseButtonRef = useRef<View>\(null\)/);
+  assert.match(component, /const celebrationCloseButtonRef = useRef<PressableRef>\(null\)/);
   const focusHandlerPattern = /function focusCelebrationCloseButton\(\) \{\s*const nodeHandle = findNodeHandle\(celebrationCloseButtonRef\.current\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/;
   assert.match(component, focusHandlerPattern);
   assert.doesNotMatch(

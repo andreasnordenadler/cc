@@ -118,3 +118,56 @@ test("mobile request deadline settles when a native fetch ignores abort", async 
   }
   assert.equal(request.signal?.aborted, true);
 });
+
+test("mobile status-only bootstrap and account failures discard unread streaming bodies", async (t) => {
+  for (const [request, expected] of [
+    [mobileApi.fetchMobileBootstrap, /mobile bootstrap failed: 503/],
+    [mobileApi.fetchMobileAccountState, /mobile account failed: 503/],
+  ] as const) {
+    let cancellations = 0;
+    let signal: AbortSignal | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      cancel() { cancellations += 1; },
+    });
+    const response = new Response(body, { status: 503 });
+    const fetchMock = t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return response;
+    });
+    try {
+      await assert.rejects(() => request(), expected);
+      assert.equal(signal?.aborted, true);
+      assert.equal(cancellations, 1);
+    } finally {
+      fetchMock.mock.restore();
+    }
+  }
+});
+
+test("mobile account still reads the structured signed-out 401 response", async (t) => {
+  const signedOut = { signedIn: false };
+  const response = Response.json(signedOut, { status: 401 });
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => response);
+  try {
+    assert.deepEqual(await mobileApi.fetchMobileAccountState(), signedOut);
+    assert.equal(response.bodyUsed, true);
+  } finally {
+    fetchMock.mock.restore();
+  }
+});
+
+test("mobile deadline discards an unread streaming response returned after abort", async () => {
+  let resolveFetch!: (response: Response) => void;
+  let cancelled!: () => void;
+  const cancellation = new Promise<void>((resolve) => { cancelled = resolve; });
+  const response = new Response(new ReadableStream<Uint8Array>({ cancel: cancelled }));
+  const fetcher: typeof fetch = () => new Promise<Response>((resolve) => { resolveFetch = resolve; });
+
+  await assert.rejects(
+    () => mobileApi.fetchMobileResponseWithTimeout("https://sidequestchess.test/api/mobile/bootstrap", {}, 5, fetcher),
+    /mobile request timed out/i,
+  );
+  resolveFetch(response);
+  await cancellation;
+  assert.equal(response.bodyUsed, true);
+});

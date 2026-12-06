@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.sidequestchess.app",
-      "buildNumber": "4",
+      "buildNumber": "6",
       "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -49,17 +49,24 @@
     },
     "owner": "and72nor",
     "plugins": [
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-status-bar",
+        {
+          "hidden": false,
+          "style": "light"
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "hidden": false,
+          "style": "light"
+        }
+      ],
+      "./plugins/withFoldableConfigChanges",
+      "./plugins/withReleaseSigning"
     ],
-    "androidStatusBar": {
-      "backgroundColor": "#060507",
-      "barStyle": "light-content",
-      "translucent": false
-    },
-    "androidNavigationBar": {
-      "backgroundColor": "#060507",
-      "barStyle": "light-content"
-    },
     "icon": "./assets/app-icon-light-blue.png"
   }
 }

@@ -9,6 +9,7 @@ import type {
   MobileSupportMessageResponse,
   MobileQuestActionResponse,
 } from "../types/sqc";
+import { knownMobileSupportRefusal, MobileSupportRefusal, MOBILE_SUPPORT_UNCONFIRMED } from "../support/mobileSupportSubmission";
 
 const DEFAULT_API_BASE_URL = "https://sidequestchess.com";
 const DEFAULT_REQUEST_TIMEOUT_MS = 12000;
@@ -43,6 +44,14 @@ function cancelMobileResponseBody(response: Response) {
   }
 }
 
+function discardMobileResponse(response: Response) {
+  // Streaming fetch implementations can retain a live response body even
+  // after headers have arrived. This call site deliberately will not read it.
+  mobileResponseDeadlines.get(response)?.controller.abort();
+  mobileResponseDeadlines.delete(response);
+  cancelMobileResponseBody(response);
+}
+
 export async function fetchMobileResponseWithTimeout(
   url: string,
   init: RequestInit = {},
@@ -64,6 +73,11 @@ export async function fetchMobileResponseWithTimeout(
       fetcher(url, {
         ...init,
         signal: controller.signal,
+      }).then((response) => {
+        // A transport may ignore abort and resolve even after the caller has
+        // received its timeout. Release that late, otherwise unread response.
+        if (controller.signal.aborted) cancelMobileResponseBody(response);
+        return response;
       }),
       timedOut,
     ]);
@@ -93,6 +107,7 @@ export async function fetchMobileBootstrap(): Promise<MobileBootstrap> {
   });
 
   if (!response.ok) {
+    discardMobileResponse(response);
     throw new Error(`Side Quest Chess mobile bootstrap failed: ${response.status}`);
   }
 
@@ -109,6 +124,7 @@ export async function fetchMobileAccountState(sessionToken?: string | null): Pro
   }
 
   if (!response.ok) {
+    discardMobileResponse(response);
     throw new Error(`Side Quest Chess mobile account failed: ${response.status}`);
   }
 
@@ -130,7 +146,10 @@ export async function deleteMobileAccount({
   const result = await readMobileJson<MobileAccountDeletionResponse>(response, "account deletion");
 
   if (!response.ok) {
-    throw new Error(result.message || `Side Quest Chess account deletion failed: ${response.status}`);
+    throw new Error(result?.message || `Side Quest Chess account deletion failed: ${response.status}`);
+  }
+  if (result?.ok !== true || result.code !== "account_deleted") {
+    throw new Error("Account deletion could not be confirmed. Check your account before trying again.");
   }
 
   return result;
@@ -178,7 +197,9 @@ export async function submitMobileSupportMessage({
   const payload = await readMobileJson<MobileSupportMessageResponse>(response, "support message");
 
   if (!response.ok) {
-    throw new Error(payload.message || `Side Quest Chess mobile support message failed: ${response.status}`);
+    const refusal = knownMobileSupportRefusal(response.status, payload);
+    if (refusal) throw new MobileSupportRefusal(refusal);
+    throw new Error(MOBILE_SUPPORT_UNCONFIRMED);
   }
 
   return payload;

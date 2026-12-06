@@ -48,7 +48,7 @@ test("accessibility escape closes the native active Coat of Arms lightbox", asyn
 test("native active Coat of Arms lightbox moves screen-reader focus to its close target", async () => {
   const { component, modal } = await readActiveCoatLightboxSource();
 
-  assert.match(component, /const activeCoatLightboxCloseRef = useRef<View>\(null\)/);
+  assert.match(component, /const activeCoatLightboxCloseRef = useRef<PressableRef>\(null\)/);
   const focusHandlerPattern = /function focusActiveCoatLightboxCloseTarget\(\) \{\s*const nodeHandle = findNodeHandle\(activeCoatLightboxCloseRef\.current\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/;
   assert.match(component, focusHandlerPattern);
   assert.doesNotMatch(
