@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import { catalogDetailId, catalogPreviewId, previewCatalogQuest, questCatalogPreviewOffset, shouldSplitQuestCatalog, transitionCatalogDetail, type QuestCatalogSelection } from "../apps/mobile/src/layout/questCatalogLayout";
+import { catalogDetailId, catalogPreviewId, dismissCatalogPreview, previewCatalogQuest, questCatalogPreviewOffset, shouldShowCompactCatalogPreview, shouldSplitQuestCatalog, transitionCatalogDetail, type QuestCatalogSelection } from "../apps/mobile/src/layout/questCatalogLayout";
 
 const app = readFileSync(new URL("../apps/mobile/App.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("App.tsx", app, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -40,6 +40,22 @@ test("single selection never leaks beyond its current source or visible rows", (
   assert.equal(catalogPreviewId(selection, "community", ["private-quest"]), null);
   assert.equal(catalogPreviewId(selection, "official", ["private-quest"]), null);
   assert.equal(catalogDetailId(selection, "custom-detail"), null);
+});
+
+test("only a previously selected, still-visible preview follows into compact layout", () => {
+  assert.equal(shouldShowCompactCatalogPreview(false, null, null), false);
+  for (const source of ["official", "community", "library"] as const) {
+    const selection = previewCatalogQuest(source, "quest");
+    assert.equal(shouldShowCompactCatalogPreview(false, selection, catalogPreviewId(selection, source, ["quest"])), true);
+    assert.equal(shouldShowCompactCatalogPreview(true, selection, "quest"), false);
+    assert.equal(shouldShowCompactCatalogPreview(false, selection, catalogPreviewId(selection, source, [])), false);
+    assert.equal(shouldShowCompactCatalogPreview(false, selection, catalogPreviewId(selection, source === "official" ? "library" : "official", ["quest"])), false);
+    assert.equal(shouldShowCompactCatalogPreview(false, selection, "other"), false);
+    assert.equal(dismissCatalogPreview(selection), null);
+    const detail = transitionCatalogDetail(selection, source === "official" ? "official-detail" : "custom-detail", "quest");
+    assert.equal(shouldShowCompactCatalogPreview(false, detail, "quest"), false);
+    assert.deepEqual(dismissCatalogPreview(detail), detail, "a stale Back event cannot dismiss an open form");
+  }
 });
 
 const names = ["setDetailChallengeId", "setCompletedDetailId", "setCustomDetailId", "setCurrentDetailOpen", "openOfficialCatalogQuest", "selectOfficialCatalogQuest", "selectCustomCatalogQuest"] as const;
@@ -92,6 +108,31 @@ test("actual wide row only selects a preview; Open uses the original route and w
   f.render(false).setDetailChallengeId(null);
   assert.deepEqual(f.getSelection(), { id: "new", source: "official", presentation: "preview" });
   assert.deepEqual(f.selectCalls, ["new:sideQuests"]);
+});
+
+test("wide selection, fold, explicit Open and return preserve the same official and custom route without auto-dispatch", () => {
+  const f = fixture({ signedIn: {} });
+  f.render(true).selectOfficialCatalogQuest(liveQuest("new"));
+  const compact = f.render(false);
+  assert.equal(shouldShowCompactCatalogPreview(false, f.getSelection(), "new"), true);
+  assert.deepEqual(f.selectCalls, []);
+  compact.openOfficialCatalogQuest(liveQuest("new"));
+  assert.equal(catalogDetailId(f.getSelection(), "official-detail"), "new");
+  assert.deepEqual(f.selectCalls, ["new:sideQuests"]);
+  assert.equal(shouldShowCompactCatalogPreview(false, f.getSelection(), "new"), false);
+  compact.setDetailChallengeId(null);
+  assert.equal(shouldShowCompactCatalogPreview(false, f.getSelection(), "new"), true);
+  assert.equal(dismissCatalogPreview(f.getSelection()), null);
+
+  const c = fixture({ signedIn: {} });
+  c.render(true).selectCustomCatalogQuest("library", { id: "custom" });
+  const folded = c.render(false);
+  assert.equal(shouldShowCompactCatalogPreview(false, c.getSelection(), "custom"), true);
+  folded.setCustomDetailId("custom");
+  assert.equal(catalogDetailId(c.getSelection(), "custom-detail"), "custom");
+  folded.setCustomDetailId(null);
+  assert.equal(shouldShowCompactCatalogPreview(false, c.getSelection(), "custom"), true);
+  assert.deepEqual(c.selectCalls, []);
 });
 
 test("actual custom, current and completed transitions preserve one visible modal even when existing callbacks clear old routes", () => {
@@ -162,7 +203,7 @@ test("render owns one instance of each established detail form, with no width ga
   function walk(node: ts.Node) {
     if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && formTags.has(node.tagName.getText(ast))) {
       for (let ancestor = node.parent; ancestor && ancestor !== board; ancestor = ancestor.parent) {
-        if (ts.isConditionalExpression(ancestor)) assert.doesNotMatch(ancestor.condition.getText(ast), /splitCatalog/, "detail forms must not move or remount at a viewport breakpoint");
+        if (ts.isConditionalExpression(ancestor)) assert.doesNotMatch(ancestor.condition.getText(ast), /splitCatalog|compactPreviewVisible/, "detail forms must not move or remount at a viewport breakpoint");
       }
     }
     ts.forEachChild(node, walk);
@@ -174,4 +215,16 @@ test("render owns one instance of each established detail form, with no width ga
   assert.match(previewSource, /accessibilityRole="header" style=\{compactStyles.catalogPreviewTitle\}/);
   assert.match(previewSource, /accessibilityRole="header" style=\{compactStyles.catalogPreviewHeading\}/);
   assert.match(previewSource, /onPress=\{onOpen\}/);
+});
+
+test("the same preview remains in place on fold, with an explicit Back and a mounted but inaccessible catalog list", () => {
+  const source = board.getText(ast);
+  assert.match(source, /compactPreviewVisible = shouldShowCompactCatalogPreview\(splitCatalog, catalogSelection, previewOfficial\?\.id \?\? previewCustom\?\.id \?\? null\)/);
+  assert.match(source, /\{splitCatalog \|\| compactPreviewVisible \? \(/);
+  assert.match(source, /style=\{\[splitCatalog \? compactStyles\.catalogListColumn : undefined, compactPreviewVisible && compactStyles\.catalogListHidden\]\}/);
+  assert.match(source, /accessibilityElementsHidden=\{compactPreviewVisible\}/);
+  assert.match(source, /importantForAccessibility=\{compactPreviewVisible \? "no-hide-descendants" : "auto"\}/);
+  assert.match(app, /catalogListHidden: \{ display: "none" \}/);
+  assert.match(source, /<Pressable accessibilityRole="button" accessibilityLabel="Back to catalog"[^>]*onPress=\{\(\) => setCatalogSelection\(dismissCatalogPreview\)\}>/);
+  assert.equal(source.match(/<QuestCatalogPreview\b/g)?.length, 2, "one shared official/custom preview branch, not duplicated by viewport");
 });

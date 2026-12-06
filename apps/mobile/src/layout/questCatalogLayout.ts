@@ -44,3 +44,14 @@ export function catalogDetailId(selection: QuestCatalogSelection | null, present
 export function catalogPreviewId(selection: QuestCatalogSelection | null, source: QuestCatalogSource, visibleIds: readonly string[]): string | null {
   return selection?.source === source && visibleIds.includes(selection.id) ? selection.id : null;
 }
+
+// Folding preserves a previously chosen, still-visible overview. A normal
+// compact row opens a native detail directly and has no preview source.
+export function shouldShowCompactCatalogPreview(splitCatalog: boolean, selection: QuestCatalogSelection | null, visiblePreviewId: string | null): boolean {
+  return !splitCatalog && selection?.presentation === "preview" && selection.source !== null && selection.id === visiblePreviewId;
+}
+
+export function dismissCatalogPreview(selection: QuestCatalogSelection | null): QuestCatalogSelection | null {
+  // A stale Back tap must not close a detail form that has already opened.
+  return selection?.presentation === "preview" ? null : selection;
+}
