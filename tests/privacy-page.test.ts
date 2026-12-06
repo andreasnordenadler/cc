@@ -26,6 +26,23 @@ test("Privacy Policy keeps its adopted public content and actions", () => {
   assert.equal(policyDocument.match(/<section /g)?.length, 9, "the redesign preserves every policy section");
 });
 
+test("Privacy Policy distinguishes local guest Solo data from public proof requests and account progress", () => {
+  const html = renderToStaticMarkup(React.createElement(PrivacyPageView, { signedIn: false }));
+
+  assert.match(html, /Guest Solo progress in the app/);
+  assert.match(html, /active quest, selected chess provider and public username, quest start time, proof results \(including public game identifiers and game start times when available\), completed quests/);
+  assert.match(html, /The native app uses SecureStore; the app running in a browser uses browser local storage/);
+  assert.match(html, /not synchronized or merged into a signed-in account, and does not count toward account or Multiplayer rewards or leaderboards/);
+  assert.match(html, /quest identifier, provider, public chess username, quest start time, and any submitted public game ID or link to the Side Quest Chess server/);
+  assert.match(html, /retrieves the needed public game information from the chosen chess provider and returns a proof result to the app without creating account progress or a server-side guest progress record/);
+  assert.match(html, /Standard hosting, security, and request logs may still be created for these requests/);
+  assert.match(html, /Deactivating a quest clears the active quest and its current proof result while keeping completed quests/);
+  assert.match(html, /Resetting a quest removes its local completion, proof and Coat of Arms and clears its active run, if present/);
+  assert.match(html, /earlier data may remain in local storage/);
+  assert.match(html, /Deleting a Side Quest Chess account does not reset separate guest progress on the device/);
+  assert.match(html, /browse public quest pages without creating an account and play Official Solo Side Quests as a guest in the app/);
+});
+
 test("Privacy Policy becomes a desktop reading workspace at the established boundary", async () => {
   const html = renderToStaticMarkup(React.createElement(PrivacyPageView, { signedIn: false }));
   const css = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");

@@ -36,6 +36,8 @@ test("desktop Support exposes a page heading and direct triage wayfinding withou
   }
   assert.match(html, /href="\/side-quests"[^>]*>Browse Solo Side Quests<\/a>/);
   assert.match(html, /href="\/sign-in\?redirect_url=\/support"[^>]*>Sign in to message support<\/a>/);
+  assert.match(html, /played on the chess username you chose for the quest or connected to your account/);
+  assert.match(html, /guest Official Solo unlocks stay in the local Trophy Cabinet on that device and are not synchronized into an account/);
 
   const signedInHtml = renderToStaticMarkup(createElement(MobileSupportScreen, { signedIn: true }));
   assert.match(signedInHtml, /<section id="support-report" class="sqc-support-card sqc-support-report" aria-label="Report a problem">/);

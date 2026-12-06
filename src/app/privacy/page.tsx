@@ -7,7 +7,7 @@ import { getPreferredRunnerName, type UserMetadataRecord } from "@/lib/user-meta
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Side Quest Chess",
-  description: "How Side Quest Chess handles account, public chess-game, support, and product-usage information.",
+  description: "How Side Quest Chess handles account, guest Solo, public chess-game, support, and product-usage information.",
 };
 
 const LAST_UPDATED = "August 22, 2026";
@@ -72,6 +72,10 @@ export function PrivacyPageView({ signedIn, displayName }: { signedIn: boolean; 
               <p>If you add one, Side Quest Chess stores your public Lichess or Chess.com username. Side Quest Chess also stores information needed to run the product, such as your display name and bio, active and completed quests, proof attempts and results, game identifiers, timestamps, ratings snapshots, unlocked rewards, custom quests, likes, and Multiplayer Side Quest participation, invitations, standings, and host records.</p>
             </div>
             <div>
+              <h3>Guest Solo progress in the app</h3>
+              <p>You can play Official Solo Side Quests in the app without a Side Quest Chess account. Your active quest, selected chess provider and public username, quest start time, proof results (including public game identifiers and game start times when available), completed quests, and resulting local Coat of Arms unlocks are kept in local storage on your device. The native app uses SecureStore; the app running in a browser uses browser local storage. This progress stays separate from account progress, is not synchronized or merged into a signed-in account, and does not count toward account or Multiplayer rewards or leaderboards.</p>
+            </div>
+            <div>
               <h3>Support messages</h3>
               <p>Signed-in support messages are stored with your account and can include the text you submit, submission time, account email and display name, source (web or mobile), and any diagnostics you choose to include. Mobile diagnostics currently include app/build details and account-state summaries such as connected usernames and active-quest counts. Do not send passwords, private invite codes, or information you do not want included in a support thread.</p>
             </div>
@@ -90,6 +94,7 @@ export function PrivacyPageView({ signedIn, displayName }: { signedIn: boolean; 
         <section id="verification">
           <h2>Chess game verification</h2>
           <p>When you ask Side Quest Chess to check a quest, Side Quest Chess sends the public chess username or public game identifier needed for that check to the public Lichess or Chess.com interfaces. It reads public profile, rating, archive, PGN, move, result, color, and game-time information as needed to determine whether a quest rule was completed and to create a proof result.</p>
+          <p>In guest Solo mode, when you request a proof check, the app sends the quest identifier, provider, public chess username, quest start time, and any submitted public game ID or link to the Side Quest Chess server. The server retrieves the needed public game information from the chosen chess provider and returns a proof result to the app without creating account progress or a server-side guest progress record. The local guest progress history is not uploaded for account synchronization. Standard hosting, security, and request logs may still be created for these requests.</p>
           <p>Side Quest Chess does not ask for or receive your Lichess or Chess.com password. Lichess and Chess.com process requests under their own terms and privacy policies. Connecting a username does not connect your chess-site login credentials to Side Quest Chess.</p>
         </section>
 
@@ -117,12 +122,13 @@ export function PrivacyPageView({ signedIn, displayName }: { signedIn: boolean; 
           <p>Signed-in users can permanently delete their Side Quest Chess account from My Account on the website or mobile app. This removes the Clerk sign-in and account-attached profile, progress, report, and block data, and cleans hosted and participant references from replicated Multiplayer records. Current report and block records are not retained in an independent moderation system after the reporting or blocking account is deleted. Deleting a reported or blocked account does not currently remove references to that account from report and block records held by other users. Deletion cannot be undone. If that cleanup cannot finish, Side Quest Chess reports an error instead of deleting the sign-in identity so the user can retry or contact privacy support.</p>
           <p>Public proof links already shared can remain readable independently of the deleted account. Deleting an account does not revoke those links or remove the underlying public game from Lichess or Chess.com.</p>
           <p>Backups and security logs may persist for a limited period after account deletion. Crowdler AB may retain information when required by law, to resolve disputes, or to protect the service and its users.</p>
+          <p>Guest Solo progress has separate local controls in the app. Deactivating a quest clears the active quest and its current proof result while keeping completed quests. Resetting a quest removes its local completion, proof and Coat of Arms and clears its active run, if present. These actions change the current local progress; earlier data may remain in local storage, and the actions do not erase hosting or security logs or remove public games from the chess providers. Deleting a Side Quest Chess account does not reset separate guest progress on the device.</p>
         </section>
 
         <section id="choices">
           <h2>Your choices</h2>
           <ul>
-            <li>You may browse public quest pages without creating an account.</li>
+            <li>You may browse public quest pages without creating an account and play Official Solo Side Quests as a guest in the app.</li>
             <li>You can replace connected public chess usernames in account settings. While keeping the account, account settings require at least one public chess username to remain. Deleting the account removes the account profile instead.</li>
             <li>You can choose not to publish custom content or share proof links.</li>
             <li>You can contact Side Quest Chess about access, correction, deletion, restriction, portability, or objection rights applicable to information associated with your account.</li>
