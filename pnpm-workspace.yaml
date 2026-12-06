@@ -7,7 +7,7 @@ overrides:
   browserslist@<=4.28.6: "4.28.7"
   brace-expansion: "5.0.11"
   compression@<1.8.2: "1.8.2"
-  expo-constants: "18.0.14"
+  expo-constants: "55.0.17"
   js-yaml@>=3.0.0 <3.15.2: "3.15.2"
   js-yaml@>=4.0.0 <4.3.2: "4.3.2"
   nanoid@<3.3.18: "3.3.18"
@@ -20,21 +20,7 @@ overrides:
   undici: "6.28.1"
   ws: "8.21.0"
 
-# Expo 54.0.37 is the current reviewed SDK-compatible patch set.
-# Keep pnpm 11's 24-hour release-age guard for every other dependency.
-minimumReleaseAgeExclude:
-  - "@expo/cli@54.0.27"
-  - "@expo/config-plugins@54.0.5"
-  - "@expo/config@12.0.14"
-  - "@expo/env@2.0.12"
-  - "@expo/metro-config@54.0.17"
-  - "@expo/prebuild-config@54.0.9"
-  - "@expo/schema-utils@0.1.9"
-  - "babel-preset-expo@54.0.12"
-  - "expo@54.0.37"
-  - "expo-constants@18.0.14"
-  - "expo-file-system@19.0.24"
-  - "expo-modules-autolinking@3.0.27"
+# Keep pnpm 11's default 24-hour release-age guard for SDK 55 and all dependencies.
 
 allowBuilds:
   "@clerk/shared": false
@@ -49,5 +35,4 @@ allowBuilds:
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
   minimatch@3.1.5: patches/minimatch@3.1.5.patch
-  minimatch@9.0.9: patches/minimatch@9.0.9.patch
   node-forge@1.4.0: patches/node-forge@1.4.0.patch
