@@ -75,6 +75,7 @@ import { projectGuestSoloCatalogueProgress } from "./src/guest/guestSoloCatalogu
 import { resolveMobileSoloMode } from "./src/guest/soloPresentationMode";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
+import { getTodayDashboardLayout, MOBILE_CONTENT_HORIZONTAL_PADDING, TODAY_DASHBOARD_MAX_WIDTH, TODAY_DASHBOARD_PANE_GAP } from "./src/layout/todayDashboardLayout";
 import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
 import { buildLatestGameNotice } from "./src/home/latestGameNotice";
 import { describeMobileBoard, describeMobileBoardSquare } from "./src/proof/mobileBoardAccessibility";
@@ -366,13 +367,13 @@ function ActiveQuestEmptyMiniBoard() {
   );
 }
 
-function useActiveQuestSummaryLayout() {
+function useActiveQuestSummaryLayout(summaryWidth?: number) {
   const { width, fontScale } = useWindowDimensions();
-  return shouldStackActiveQuestSummary({ width, fontScale });
+  return shouldStackActiveQuestSummary({ width: summaryWidth ?? width, fontScale });
 }
 
-function ActiveQuestNoGameSummary({ goal, pickedLabel, latestCheckLabel, statusLabel }: { goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string }) {
-  const stackSummary = useActiveQuestSummaryLayout();
+function ActiveQuestNoGameSummary({ goal, pickedLabel, latestCheckLabel, statusLabel, summaryWidth }: { goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string; summaryWidth?: number }) {
+  const stackSummary = useActiveQuestSummaryLayout(summaryWidth);
   return (
     <View style={[compactStyles.currentEmptyBoardPanel, stackSummary && compactStyles.currentSummaryPanelStacked]}>
       <ActiveQuestEmptyMiniBoard />
@@ -388,8 +389,8 @@ function ActiveQuestNoGameSummary({ goal, pickedLabel, latestCheckLabel, statusL
 }
 
 
-function ActiveQuestMiniProofBoard({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string }) {
-  const stackSummary = useActiveQuestSummaryLayout();
+function ActiveQuestMiniProofBoard({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel, summaryWidth }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string; summaryWidth?: number }) {
+  const stackSummary = useActiveQuestSummaryLayout(summaryWidth);
   const orientation = mobileBoardOrientation(receipt?.playerColor ?? receipt?.failureDiagnostic?.playerColor);
   const board = parseMobileFenBoard(receipt?.finalPositionFen, receipt?.lastMoveUci ?? undefined, orientation);
 
@@ -416,8 +417,8 @@ function ActiveQuestMiniProofBoard({ receipt, goal, pickedLabel, latestCheckLabe
   );
 }
 
-function ActiveQuestFailureSummary({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string }) {
-  const stackSummary = useActiveQuestSummaryLayout();
+function ActiveQuestFailureSummary({ receipt, goal, pickedLabel, latestCheckLabel, statusLabel, summaryWidth }: { receipt: MobileAccountState["latestReceipt"]; goal?: string; pickedLabel?: string; latestCheckLabel?: string; statusLabel?: string; summaryWidth?: number }) {
+  const stackSummary = useActiveQuestSummaryLayout(summaryWidth);
   const failureText = getReceiptFailureText(receipt);
   if (!failureText) return null;
 
@@ -2134,6 +2135,10 @@ function TodayDashboard({
   homeProofRefreshFeedback: MobileHomeProofRefreshFeedback | null;
   onAccountUpdated: AccountUpdatedCallback;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const homeLayout = getTodayDashboardLayout({ width, fontScale, safeLeft: insets.left, safeRight: insets.right });
+  const wideHome = homeLayout.mode === "two-pane";
   const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
   const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const latestReceipt = signedIn?.latestReceipt;
@@ -2354,11 +2359,14 @@ function TodayDashboard({
           <Image source={SQC_GENERIC_COAT_GLOW_ASSET} style={compactStyles.freshGuestCoatGlow} resizeMode="contain" />
           <Image source={SQC_COAT_OF_ARMS_ASSET} style={compactStyles.freshGuestCoat} resizeMode="contain" />
         </View>
-        <View style={compactStyles.freshPanelCentered}>
+        <View style={[compactStyles.freshPanelCentered, wideHome && compactStyles.homeDashboardColumnsWide, wideHome && compactStyles.homeGuestColumnsWide]}>
+          <View style={[compactStyles.homeGuestPane, wideHome && compactStyles.homeDashboardPaneWide]}>
           {soloMode === "guest" ? <>
             <Text accessibilityRole="header" style={[compactStyles.freshSectionTitle, compactStyles.centerText]}>Start a Solo adventure.</Text>
             <GuestSoloSummary bootstrap={bootstrap} onOpen={onOpenChallengeDetail} />
           </> : <SoloAccountPendingPanel authPending={soloMode === "pending-auth"} onRetry={onAccountUpdated} onOpenAccount={() => onSelectTab("account")} />}
+          </View>
+          <View style={[compactStyles.homeGuestPane, wideHome && compactStyles.homeDashboardPaneWide, wideHome && compactStyles.homeGuestActionsWide]}>
           <View style={compactStyles.guestBrowseActions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Browse Solo Side Quests" style={compactStyles.secondaryAction} onPress={() => onSelectTab("sideQuests")}>
               <Text style={compactStyles.secondaryActionText}>Choose a Solo Side Quest</Text>
@@ -2370,6 +2378,7 @@ function TodayDashboard({
           {soloMode === "guest" ? <Pressable accessibilityRole="button" accessibilityLabel="Sign in" style={[compactStyles.primaryAction, compactStyles.primaryActionCentered]} onPress={handleSignIn}>
             <Text style={compactStyles.primaryActionText}>Choose sign-in method</Text>
           </Pressable> : null}
+          </View>
         </View>
       </View>
     );
@@ -2426,6 +2435,10 @@ function TodayDashboard({
         </View>
       ) : null}
 
+      {/* Keep the same mounted card and modal hierarchy when folding/unfolding;
+          only the direction and pane sizing change. */}
+      <View style={[compactStyles.homeDashboardColumns, wideHome && compactStyles.homeDashboardColumnsWide]}>
+      <View style={[compactStyles.homeDashboardPane, wideHome && compactStyles.homeDashboardPaneWide]}>
       <Pressable accessibilityRole={signedIn.activeQuest ? "button" : undefined} accessibilityLabel={signedIn.activeQuest ? "Open active Solo Side Quest" : undefined} style={compactStyles.activeSoloSection} onPress={signedIn.activeQuest ? () => setCurrentDetailOpen(true) : undefined}>
         <View style={compactStyles.activeSoloRefreshRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh active Solo Side Quest" accessibilityState={{ disabled: actionState.busy }} style={[compactStyles.headerIconButton, actionState.busy && compactStyles.disabledAction]} disabled={actionState.busy} onPress={(event) => { stopCardPress(event); void runActiveCheck(); }}>
@@ -2449,9 +2462,9 @@ function TodayDashboard({
             {actionState.message && !latestCheckFailed ? <Text style={compactStyles.inlineSuccess}>{actionState.message}</Text> : null}
             {actionState.error ? <Text style={compactStyles.inlineError}>{actionState.error}</Text> : null}
           </View>
-          {canViewCurrentProof && activeQuestReceipt ? <ActiveQuestMiniProofBoard receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Completed" /> : null}
-          {!canViewCurrentProof && latestCheckFailed && activeQuestReceipt ? <ActiveQuestFailureSummary receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" /> : null}
-          {!canViewCurrentProof && (!activeQuestReceipt || isPendingReceipt(activeQuestReceipt)) ? <ActiveQuestNoGameSummary goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" /> : null}
+          {canViewCurrentProof && activeQuestReceipt ? <ActiveQuestMiniProofBoard receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Completed" summaryWidth={homeLayout.paneWidth} /> : null}
+          {!canViewCurrentProof && latestCheckFailed && activeQuestReceipt ? <ActiveQuestFailureSummary receipt={activeQuestReceipt} goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" summaryWidth={homeLayout.paneWidth} /> : null}
+          {!canViewCurrentProof && (!activeQuestReceipt || isPendingReceipt(activeQuestReceipt)) ? <ActiveQuestNoGameSummary goal={activeQuestGoal} pickedLabel={activeQuestPickedLabel} latestCheckLabel={activeQuestLatestCheck} statusLabel="Not Completed" summaryWidth={homeLayout.paneWidth} /> : null}
           <View style={compactStyles.activeSoloActions}>
             <Pressable accessibilityRole="button" accessibilityLabel={canViewCurrentProof ? "Pick your next Solo Side Quest" : "Explore More Solo Side Quests"} style={compactStyles.soloSecondaryAction} onPress={(event) => { stopCardPress(event); onSelectTab("sideQuests"); }}>
               <Text style={compactStyles.soloSecondaryActionText}>{canViewCurrentProof ? "Pick your next Solo Side Quest" : "Explore More Solo Side Quests"}</Text>
@@ -2518,7 +2531,9 @@ function TodayDashboard({
           onOpenSupport();
         }}
       />
+      </View>
 
+      <View style={[compactStyles.homeDashboardPane, wideHome && compactStyles.homeDashboardPaneWide, wideHome && compactStyles.homeDashboardSecondaryWide]}>
       <View style={compactStyles.activeMultiplayerSection}>
         <Pressable accessibilityRole="button" accessibilityLabel="Open active Multiplayer Side Quest details" style={compactStyles.activeMultiplayerSummary} onPress={() => activeMultiplayer[0] ? setJoinedMultiplayerId(activeMultiplayer[0].id) : onSelectTab("multiplayerSideQuests")}>
           <View style={compactStyles.multiplayerHeroMarker}>
@@ -2670,6 +2685,8 @@ function TodayDashboard({
       <View style={compactStyles.pullRefreshHint}>
         <MaterialCommunityIcons name="arrow-down" size={13} color="rgba(199,189,169,.72)" />
         <Text style={compactStyles.pullRefreshHintText}>Pull down to refresh</Text>
+      </View>
+      </View>
       </View>
 
       <Modal visible={Boolean(completedProofRecord && completedProofChallenge)} animationType="slide" presentationStyle="fullScreen" onShow={focusCompletedProofCloseButton} onRequestClose={closeCompletedProof}>
@@ -11514,6 +11531,15 @@ const compactStyles = StyleSheet.create({
   celebrationCloseButton: { position: "absolute", top: 12, right: 12, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,247,232,.10)" },
   stack: { gap: 8 },
   freshShell: { gap: 12 },
+  homeDashboardColumns: { gap: 12 },
+  homeDashboardColumnsWide: { flexDirection: "row", alignItems: "flex-start", gap: TODAY_DASHBOARD_PANE_GAP, alignSelf: "center", width: "100%", maxWidth: TODAY_DASHBOARD_MAX_WIDTH },
+  homeDashboardPane: { gap: 12, minWidth: 0 },
+  homeDashboardPaneWide: { flex: 1, minWidth: 0 },
+  // Both panels retain their floating coat/seal art. Align the initial card tops.
+  homeDashboardSecondaryWide: { paddingTop: 62 },
+  homeGuestColumnsWide: { paddingHorizontal: 0 },
+  homeGuestPane: { alignItems: "center", gap: 10, minWidth: 0 },
+  homeGuestActionsWide: { padding: 12, borderRadius: 20, backgroundColor: "rgba(255,247,232,.064)", borderWidth: 1, borderColor: "rgba(255,247,232,.14)" },
   freshHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 2, paddingTop: 0 },
   freshHeaderMenuAligned: { height: 40, marginTop: -46, marginBottom: 6, justifyContent: "center", position: "relative" },
   freshHeaderCentered: { flexDirection: "column", justifyContent: "center", gap: 6, paddingHorizontal: 12 },
@@ -12082,7 +12108,7 @@ const styles = StyleSheet.create({
   appGradientLayer: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   appWatermarkFrame: { position: "absolute", left: -118, top: 104, width: 620, height: 620, opacity: 0.025 },
   appWatermarkImage: { width: "100%", height: "100%" },
-  content: { gap: 7, padding: 10, paddingTop: 56, paddingBottom: 86 },
+  content: { gap: 7, padding: MOBILE_CONTENT_HORIZONTAL_PADDING, paddingTop: 56, paddingBottom: 86 },
   scrollHintFrame: { flex: 1 },
   scrollHintLayer: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   scrollHintPill: { position: "absolute", right: 10, minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,247,232,.12)", backgroundColor: "rgba(255,247,232,.055)", opacity: 0.56 },

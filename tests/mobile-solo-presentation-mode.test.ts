@@ -90,15 +90,17 @@ test("the actual Home fallback keeps public browsing but never shows guest progr
   assert.ok(branch, "locate the actual Home fallback branch");
   const scope = { ...components, ...bindings(), bootstrap: {}, onOpenChallengeDetail: noop, onSelectTab: noop, onAccountUpdated: noop, handleSignIn: noop };
   const declarations = selectedDeclarations("TodayDashboard", ["soloMode", "signedIn"]);
-  const render = (authBridge: ReturnType<typeof bridge>, account: unknown) => execute<Element>(`${declarations}\n${branch.getText(app)}\nreturn null;`, { ...scope, authBridge, account });
-  assert.equal(hasComponent(render(bridge(true, false), signedOutAccount), "GuestSoloSummary"), true);
-  for (const [auth, account] of [[bridge(false, false), null], [bridge(false, true), signedInAccount], [bridge(true, true), signedOutAccount]] as const) {
-    const pending = render(auth, account);
-    assert.equal(hasComponent(pending, "GuestSoloSummary"), false);
-    assert.equal(hasComponent(pending, "SoloAccountPendingPanel"), true);
-    assert.equal(hasComponent(pending, "Pressable"), true, "public browse actions stay available");
+  const render = (authBridge: ReturnType<typeof bridge>, account: unknown, wideHome: boolean) => execute<Element>(`${declarations}\n${branch.getText(app)}\nreturn null;`, { ...scope, authBridge, account, wideHome });
+  for (const wideHome of [false, true]) {
+    assert.equal(hasComponent(render(bridge(true, false), signedOutAccount, wideHome), "GuestSoloSummary"), true);
+    for (const [auth, account] of [[bridge(false, false), null], [bridge(false, true), signedInAccount], [bridge(true, true), signedOutAccount]] as const) {
+      const pending = render(auth, account, wideHome);
+      assert.equal(hasComponent(pending, "GuestSoloSummary"), false);
+      assert.equal(hasComponent(pending, "SoloAccountPendingPanel"), true);
+      assert.equal(hasComponent(pending, "Pressable"), true, "public browse actions stay available");
+    }
+    assert.equal(render(bridge(true, true), signedInAccount, wideHome), null, "accepted accounts continue through the existing account branch");
   }
-  assert.equal(render(bridge(true, true), signedInAccount), null, "accepted accounts continue through the existing account branch");
 });
 
 function selectedDeclarations(name: string, wanted: string[]) {
