@@ -49,7 +49,8 @@
     },
     "owner": "and72nor",
     "plugins": [
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "./plugins/withFoldableConfigChanges"
     ],
     "androidStatusBar": {
       "backgroundColor": "#060507",
