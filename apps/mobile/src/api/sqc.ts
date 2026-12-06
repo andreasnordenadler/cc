@@ -44,6 +44,14 @@ function cancelMobileResponseBody(response: Response) {
   }
 }
 
+function discardMobileResponse(response: Response) {
+  // Streaming fetch implementations can retain a live response body even
+  // after headers have arrived. This call site deliberately will not read it.
+  mobileResponseDeadlines.get(response)?.controller.abort();
+  mobileResponseDeadlines.delete(response);
+  cancelMobileResponseBody(response);
+}
+
 export async function fetchMobileResponseWithTimeout(
   url: string,
   init: RequestInit = {},
@@ -65,6 +73,11 @@ export async function fetchMobileResponseWithTimeout(
       fetcher(url, {
         ...init,
         signal: controller.signal,
+      }).then((response) => {
+        // A transport may ignore abort and resolve even after the caller has
+        // received its timeout. Release that late, otherwise unread response.
+        if (controller.signal.aborted) cancelMobileResponseBody(response);
+        return response;
       }),
       timedOut,
     ]);
@@ -94,6 +107,7 @@ export async function fetchMobileBootstrap(): Promise<MobileBootstrap> {
   });
 
   if (!response.ok) {
+    discardMobileResponse(response);
     throw new Error(`Side Quest Chess mobile bootstrap failed: ${response.status}`);
   }
 
@@ -110,6 +124,7 @@ export async function fetchMobileAccountState(sessionToken?: string | null): Pro
   }
 
   if (!response.ok) {
+    discardMobileResponse(response);
     throw new Error(`Side Quest Chess mobile account failed: ${response.status}`);
   }
 
