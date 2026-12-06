@@ -37,7 +37,7 @@ test("Privacy Policy distinguishes local guest Solo data from public proof reque
   assert.match(html, /retrieves the needed public game information from the chosen chess provider and returns a proof result to the app without creating account progress or a server-side guest progress record/);
   assert.match(html, /Standard hosting, security, and request logs may still be created for these requests/);
   assert.match(html, /Deactivating a quest clears the active quest and its current proof result while keeping completed quests/);
-  assert.match(html, /Resetting a quest removes its local completion, proof and Coat of Arms and clears its active run, if present/);
+  assert.match(html, /Resetting a quest removes its local completion, saved proof and Coat of Arms, clears the current proof result, and clears the active run if it is that quest/);
   assert.match(html, /earlier data may remain in local storage/);
   assert.match(html, /Deleting a Side Quest Chess account does not reset separate guest progress on the device/);
   assert.match(html, /browse public quest pages without creating an account and play Official Solo Side Quests as a guest in the app/);
