@@ -64,7 +64,8 @@
           "style": "light"
         }
       ],
-      "./plugins/withFoldableConfigChanges"
+      "./plugins/withFoldableConfigChanges",
+      "./plugins/withReleaseSigning"
     ],
     "icon": "./assets/app-icon-light-blue.png"
   }
