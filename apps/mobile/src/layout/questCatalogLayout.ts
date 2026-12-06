@@ -6,13 +6,30 @@ export type QuestCatalogSelection = {
   presentation: "preview" | QuestCatalogDetail;
 };
 
-// Two readable columns, with a 12-point gutter, on an unfolded phone.
+// Two readable columns, with a shared gutter, on an unfolded phone.
+export const QUEST_CATALOG_PANE_GAP = 12;
 const MIN_TWO_PANE_EFFECTIVE_WIDTH = 620;
+const MIN_EFFECTIVE_PANE_WIDTH = 300;
 
-export function shouldSplitQuestCatalog({ contentWidth, fontScale }: { contentWidth: number; fontScale: number }): boolean {
+type QuestCatalogLayoutMetrics = { contentWidth: number; fontScale: number };
+
+export function getQuestCatalogLayout({ contentWidth, fontScale }: QuestCatalogLayoutMetrics) {
   const width = Number.isFinite(contentWidth) ? Math.max(0, contentWidth) : 0;
   const scale = Number.isFinite(fontScale) ? Math.max(1, fontScale) : 1;
-  return width / scale >= MIN_TWO_PANE_EFFECTIVE_WIDTH;
+  const paneSpace = width - QUEST_CATALOG_PANE_GAP;
+  const minimumPaneWidth = MIN_EFFECTIVE_PANE_WIDTH * scale;
+  if (width / scale < MIN_TWO_PANE_EFFECTIVE_WIDTH || paneSpace < minimumPaneWidth * 2) {
+    return { mode: "single" as const, listWidth: undefined, previewWidth: undefined };
+  }
+
+  // Give the list a slight preference without letting its intrinsic content
+  // width squeeze the preview, as flexible Yoga columns can on Android.
+  const listWidth = Math.min(paneSpace - minimumPaneWidth, Math.max(minimumPaneWidth, paneSpace * 1.05 / 2.05));
+  return { mode: "two-pane" as const, listWidth, previewWidth: paneSpace - listWidth };
+}
+
+export function shouldSplitQuestCatalog(metrics: QuestCatalogLayoutMetrics): boolean {
+  return getQuestCatalogLayout(metrics).mode === "two-pane";
 }
 
 // Keep the preview in view as the shared outer scroll view moves down the list.

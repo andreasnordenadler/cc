@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import { catalogDetailId, catalogPreviewId, dismissCatalogPreview, previewCatalogQuest, questCatalogPreviewOffset, shouldShowCompactCatalogPreview, shouldSplitQuestCatalog, transitionCatalogDetail, type QuestCatalogSelection } from "../apps/mobile/src/layout/questCatalogLayout";
+import { catalogDetailId, catalogPreviewId, dismissCatalogPreview, getQuestCatalogLayout, previewCatalogQuest, QUEST_CATALOG_PANE_GAP, questCatalogPreviewOffset, shouldShowCompactCatalogPreview, shouldSplitQuestCatalog, transitionCatalogDetail, type QuestCatalogSelection } from "../apps/mobile/src/layout/questCatalogLayout";
 
 const app = readFileSync(new URL("../apps/mobile/App.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("App.tsx", app, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -21,6 +21,34 @@ test("effective usable width activates two panes on unfolded phone and tablet, n
   assert.equal(shouldSplitQuestCatalog({ contentWidth: 780, fontScale: 1.25 }), true);
   assert.equal(shouldSplitQuestCatalog({ contentWidth: 820, fontScale: 1.5 }), false);
   assert.equal(shouldSplitQuestCatalog({ contentWidth: 619, fontScale: 0.8 }), false);
+});
+
+test("the actual unfolded widths reserve two balanced readable panes after one gutter", () => {
+  // 649–654dp represent approximately 669–674dp windows minus shell padding.
+  for (const [contentWidth, fontScale] of [[620, 1], [649, 1], [654, 1], [780, 1.25], [960, 1.5], [1024, 1]]) {
+    const layout = getQuestCatalogLayout({ contentWidth, fontScale });
+    assert.equal(layout.mode, "two-pane", `${contentWidth}dp at ${fontScale} font scale`);
+    if (layout.mode !== "two-pane") throw new Error("two-pane layout expected");
+    assert.ok(layout.listWidth / fontScale >= 300);
+    assert.ok(layout.previewWidth / fontScale >= 300);
+    assert.ok(Math.abs(layout.listWidth + layout.previewWidth + QUEST_CATALOG_PANE_GAP - contentWidth) < 1e-8);
+    assert.ok(layout.listWidth >= layout.previewWidth);
+    assert.ok(layout.listWidth / layout.previewWidth <= 1.05 + 1e-8);
+  }
+  assert.deepEqual(getQuestCatalogLayout({ contentWidth: 649, fontScale: 1.2 }), { mode: "single", listWidth: undefined, previewWidth: undefined });
+  assert.deepEqual(getQuestCatalogLayout({ contentWidth: 392, fontScale: 1 }), { mode: "single", listWidth: undefined, previewWidth: undefined });
+});
+
+test("native catalog applies exact numeric pane widths only when split, not intrinsic flex ratios", () => {
+  const source = board.getText(ast);
+  assert.match(source, /const catalogPaneLayout = getQuestCatalogLayout\(\{ contentWidth: Math\.min\(catalogLayout\.width, Math\.max\(0, windowWidth - catalogInsets\.left - catalogInsets\.right - MOBILE_CONTENT_HORIZONTAL_PADDING \* 2\)\), fontScale \}\);/);
+  assert.match(source, /const splitCatalog = catalogPaneLayout\.mode === "two-pane";/);
+  assert.match(source, /splitCatalog \? \[compactStyles\.catalogListColumn, \{ width: catalogPaneLayout\.listWidth \}\] : undefined/);
+  assert.match(source, /splitCatalog \? \[compactStyles\.catalogPreviewColumn, \{ width: catalogPaneLayout\.previewWidth, transform: \[\{ translateY: previewOffset \}\] \}\] : compactStyles\.catalogPreviewCompact/);
+  assert.match(app, /catalogSplit: \{[^}]*gap: QUEST_CATALOG_PANE_GAP/);
+  for (const column of ["catalogListColumn", "catalogPreviewColumn"]) {
+    assert.match(app, new RegExp(`${column}: \\{ flexGrow: 0, flexShrink: 0, minWidth: 0 \\}`));
+  }
 });
 
 test("the preview follows the shared outer scroll within the catalog only", () => {
@@ -221,7 +249,7 @@ test("the same preview remains in place on fold, with an explicit Back and a mou
   const source = board.getText(ast);
   assert.match(source, /compactPreviewVisible = shouldShowCompactCatalogPreview\(splitCatalog, catalogSelection, previewOfficial\?\.id \?\? previewCustom\?\.id \?\? null\)/);
   assert.match(source, /\{splitCatalog \|\| compactPreviewVisible \? \(/);
-  assert.match(source, /style=\{\[splitCatalog \? compactStyles\.catalogListColumn : undefined, compactPreviewVisible && compactStyles\.catalogListHidden\]\}/);
+  assert.match(source, /style=\{\[splitCatalog \? \[compactStyles\.catalogListColumn, \{ width: catalogPaneLayout\.listWidth \}\] : undefined, compactPreviewVisible && compactStyles\.catalogListHidden\]\}/);
   assert.match(source, /accessibilityElementsHidden=\{compactPreviewVisible\}/);
   assert.match(source, /importantForAccessibility=\{compactPreviewVisible \? "no-hide-descendants" : "auto"\}/);
   assert.match(app, /catalogListHidden: \{ display: "none" \}/);

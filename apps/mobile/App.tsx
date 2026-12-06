@@ -76,7 +76,7 @@ import { resolveMobileSoloMode } from "./src/guest/soloPresentationMode";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
 import { getTodayDashboardLayout, MOBILE_CONTENT_HORIZONTAL_PADDING, TODAY_DASHBOARD_MAX_WIDTH, TODAY_DASHBOARD_PANE_GAP } from "./src/layout/todayDashboardLayout";
-import { catalogDetailId, catalogPreviewId, dismissCatalogPreview, previewCatalogQuest, questCatalogPreviewOffset, shouldShowCompactCatalogPreview, shouldSplitQuestCatalog, transitionCatalogDetail, type QuestCatalogSelection } from "./src/layout/questCatalogLayout";
+import { catalogDetailId, catalogPreviewId, dismissCatalogPreview, getQuestCatalogLayout, previewCatalogQuest, QUEST_CATALOG_PANE_GAP, questCatalogPreviewOffset, shouldShowCompactCatalogPreview, transitionCatalogDetail, type QuestCatalogSelection } from "./src/layout/questCatalogLayout";
 import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
 import { buildLatestGameNotice } from "./src/home/latestGameNotice";
 import { describeMobileBoard, describeMobileBoardSquare } from "./src/proof/mobileBoardAccessibility";
@@ -5213,7 +5213,8 @@ function QuestBoardDashboard({
   const [catalogPreviewHeight, setCatalogPreviewHeight] = useState(0);
   // The actual catalog layout excludes the shell padding and safe area. Clamp
   // to the current window as well so a fold cannot briefly retain stale width.
-  const splitCatalog = shouldSplitQuestCatalog({ contentWidth: Math.min(catalogLayout.width, Math.max(0, windowWidth - catalogInsets.left - catalogInsets.right - MOBILE_CONTENT_HORIZONTAL_PADDING * 2)), fontScale });
+  const catalogPaneLayout = getQuestCatalogLayout({ contentWidth: Math.min(catalogLayout.width, Math.max(0, windowWidth - catalogInsets.left - catalogInsets.right - MOBILE_CONTENT_HORIZONTAL_PADDING * 2)), fontScale });
+  const splitCatalog = catalogPaneLayout.mode === "two-pane";
   const previewOffset = splitCatalog ? questCatalogPreviewOffset({ scrollY: scrollOffsetY, catalogTop: catalogLayout.y + catalogSplitLayout.y, splitHeight: catalogSplitLayout.height, previewHeight: catalogPreviewHeight }) : 0;
   const [catalogSelection, setCatalogSelection] = useState<QuestCatalogSelection | null>(null);
   const detailChallengeId = catalogDetailId(catalogSelection, "official-detail");
@@ -5964,7 +5965,7 @@ function QuestBoardDashboard({
         setCatalogSplitLayout((current) => current.height === height && current.y === y ? current : { height, y });
       }}>
       <View
-        style={[splitCatalog ? compactStyles.catalogListColumn : undefined, compactPreviewVisible && compactStyles.catalogListHidden]}
+        style={[splitCatalog ? [compactStyles.catalogListColumn, { width: catalogPaneLayout.listWidth }] : undefined, compactPreviewVisible && compactStyles.catalogListHidden]}
         accessibilityElementsHidden={compactPreviewVisible}
         importantForAccessibility={compactPreviewVisible ? "no-hide-descendants" : "auto"}
       >
@@ -6154,7 +6155,7 @@ function QuestBoardDashboard({
       )}
       </View>
       {splitCatalog || compactPreviewVisible ? (
-        <View style={splitCatalog ? [compactStyles.catalogPreviewColumn, { transform: [{ translateY: previewOffset }] }] : compactStyles.catalogPreviewCompact} onLayout={(event) => setCatalogPreviewHeight(event.nativeEvent.layout.height)}>
+        <View style={splitCatalog ? [compactStyles.catalogPreviewColumn, { width: catalogPaneLayout.previewWidth, transform: [{ translateY: previewOffset }] }] : compactStyles.catalogPreviewCompact} onLayout={(event) => setCatalogPreviewHeight(event.nativeEvent.layout.height)}>
           {compactPreviewVisible ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Back to catalog" style={compactStyles.secondaryAction} onPress={() => setCatalogSelection(dismissCatalogPreview)}>
               <Text style={compactStyles.secondaryActionText}>Back to catalog</Text>
@@ -11815,10 +11816,10 @@ const compactStyles = StyleSheet.create({
   homeFeatureMeta: { overflow: "hidden", color: "rgba(255,247,232,.82)", fontSize: 9, lineHeight: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: .42, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, backgroundColor: "rgba(255,247,232,.065)", borderWidth: 1, borderColor: "rgba(255,247,232,.1)" },
   appRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,.065)" },
   catalogRowSelected: { backgroundColor: "rgba(245,200,106,.13)", borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: 9 },
-  catalogSplit: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  catalogListColumn: { flex: 1.05, minWidth: 0 },
+  catalogSplit: { flexDirection: "row", alignItems: "flex-start", gap: QUEST_CATALOG_PANE_GAP },
+  catalogListColumn: { flexGrow: 0, flexShrink: 0, minWidth: 0 },
   catalogListHidden: { display: "none" },
-  catalogPreviewColumn: { flex: 1, minWidth: 0 },
+  catalogPreviewColumn: { flexGrow: 0, flexShrink: 0, minWidth: 0 },
   catalogPreviewCompact: { gap: 8, minWidth: 0 },
   catalogPreviewCard: { gap: 12, padding: 14, borderRadius: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: "rgba(245,200,106,.25)" },
   catalogPreviewHero: { gap: 6, alignItems: "center" },
