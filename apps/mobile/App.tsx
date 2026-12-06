@@ -5213,7 +5213,7 @@ function QuestBoardDashboard({
   const [catalogPreviewHeight, setCatalogPreviewHeight] = useState(0);
   // The actual catalog layout excludes the shell padding and safe area. Clamp
   // to the current window as well so a fold cannot briefly retain stale width.
-  const splitCatalog = shouldSplitQuestCatalog({ contentWidth: Math.min(catalogLayout.width, Math.max(0, windowWidth - catalogInsets.left - catalogInsets.right - 20)), fontScale });
+  const splitCatalog = shouldSplitQuestCatalog({ contentWidth: Math.min(catalogLayout.width, Math.max(0, windowWidth - catalogInsets.left - catalogInsets.right - MOBILE_CONTENT_HORIZONTAL_PADDING * 2)), fontScale });
   const previewOffset = splitCatalog ? questCatalogPreviewOffset({ scrollY: scrollOffsetY, catalogTop: catalogLayout.y + catalogSplitLayout.y, splitHeight: catalogSplitLayout.height, previewHeight: catalogPreviewHeight }) : 0;
   const [catalogSelection, setCatalogSelection] = useState<QuestCatalogSelection | null>(null);
   const detailChallengeId = catalogDetailId(catalogSelection, "official-detail");

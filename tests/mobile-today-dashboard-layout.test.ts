@@ -4,9 +4,24 @@ import test from "node:test";
 import ts from "typescript";
 
 import { shouldStackActiveQuestSummary } from "../apps/mobile/src/layout/activeQuestLayout";
-import { getTodayDashboardLayout } from "../apps/mobile/src/layout/todayDashboardLayout";
+import { getTodayDashboardLayout, MOBILE_CONTENT_HORIZONTAL_PADDING } from "../apps/mobile/src/layout/todayDashboardLayout";
+import { shouldSplitQuestCatalog } from "../apps/mobile/src/layout/questCatalogLayout";
 
 const layout = (width: number, fontScale = 1, safeLeft = 0, safeRight = 0) => getTodayDashboardLayout({ width, fontScale, safeLeft, safeRight });
+
+test("iPhone Duo simulator display metrics exercise compact and expanded layouts", () => {
+  // Xcode 27.2 device profile: outer 1398px/3, inner 2007px/3.
+  // Insets here are representative test inputs, not measured device insets.
+  const folded = 1398 / 3;
+  const unfolded = 2007 / 3;
+  const catalog = (width: number, extraInsets: number) => shouldSplitQuestCatalog({ contentWidth: width - extraInsets - MOBILE_CONTENT_HORIZONTAL_PADDING * 2, fontScale: 1 });
+  assert.equal(layout(folded).mode, "single");
+  assert.equal(catalog(folded, 0), false);
+  assert.equal(layout(unfolded, 1, 0, 24).mode, "two-pane");
+  assert.equal(catalog(unfolded, 24), true);
+  assert.equal(layout(unfolded, 1, 0, 48).mode, "single");
+  assert.equal(catalog(unfolded, 48), false);
+});
 
 test("Home chooses two usable panes only at a genuinely expanded window width", () => {
   for (const width of [320, 360, 393, 430, 600, 635]) {

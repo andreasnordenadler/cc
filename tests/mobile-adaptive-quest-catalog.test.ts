@@ -157,7 +157,7 @@ test("render owns one instance of each established detail form, with no width ga
   assert.match(source, /<Modal visible=\{Boolean\(completedQuestRecord && completedDetailChallenge\)\}/);
   assert.match(source, /<Modal visible=\{customCreateOpen\}/);
   assert.match(source, /onLayout=.*event/);
-  assert.match(source, /contentWidth: Math\.min\(catalogLayout\.width, Math\.max\(0, windowWidth - catalogInsets\.left - catalogInsets\.right - 20\)\)/);
+  assert.match(source, /contentWidth: Math\.min\(catalogLayout\.width, Math\.max\(0, windowWidth - catalogInsets\.left - catalogInsets\.right - MOBILE_CONTENT_HORIZONTAL_PADDING \* 2\)\)/);
   const formTags = new Set(["SelectedQuestDetailCard", "CurrentSideQuestDetailModal", "CustomSideQuestDetailModal", "CompletedQuestProofCard", "Modal"]);
   function walk(node: ts.Node) {
     if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && formTags.has(node.tagName.getText(ast))) {
