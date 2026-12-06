@@ -50,17 +50,22 @@
     "owner": "and72nor",
     "plugins": [
       "expo-apple-authentication",
+      [
+        "expo-status-bar",
+        {
+          "hidden": false,
+          "style": "light"
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "hidden": false,
+          "style": "light"
+        }
+      ],
       "./plugins/withFoldableConfigChanges"
     ],
-    "androidStatusBar": {
-      "backgroundColor": "#060507",
-      "barStyle": "light-content",
-      "translucent": false
-    },
-    "androidNavigationBar": {
-      "backgroundColor": "#060507",
-      "barStyle": "light-content"
-    },
     "icon": "./assets/app-icon-light-blue.png"
   }
 }
