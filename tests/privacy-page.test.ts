@@ -11,7 +11,7 @@ test("Privacy Policy keeps its adopted public content and actions", () => {
 
   assert.equal(metadata.title, "Privacy Policy — Side Quest Chess");
   assert.match(html, /<h1[^>]*>Privacy Policy<\/h1>/);
-  assert.match(html, /<strong>Effective:<\/strong> August 22, 2026/);
+  assert.match(html, /<strong>Effective:<\/strong> December 6, 2026/);
   assert.match(html, /Chess game verification/);
   assert.match(html, /Safety reports and blocks/);
   assert.match(html, /reported or blocked account and content identifiers/);

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description: "How Side Quest Chess handles account, guest Solo, public chess-game, support, and product-usage information.",
 };
 
-const LAST_UPDATED = "August 22, 2026";
+const LAST_UPDATED = "December 6, 2026";
 
 export default async function PrivacyPage() {
   noStore();
