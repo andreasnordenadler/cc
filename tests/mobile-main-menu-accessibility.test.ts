@@ -17,7 +17,7 @@ test("native main menu moves screen-reader focus inside when shown", async () =>
 
   assert.match(appSource, /\bAccessibilityInfo\b/);
   assert.match(appSource, /\bfindNodeHandle\b/);
-  assert.match(menuSource, /const firstMenuItemRef = useRef<View>\(null\)/);
+  assert.match(menuSource, /const firstMenuItemRef = useRef<PressableRef>\(null\)/);
   assert.match(menuSource, /function focusFirstMenuItem\(\)[\s\S]*findNodeHandle\(firstMenuItemRef\.current\)[\s\S]*AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\)/);
   assert.match(menuSource, /<Modal\s[^>]*onShow=\{focusFirstMenuItem\}[^>]*>/);
   assert.match(menuSource, /<View\s[^>]*accessibilityViewIsModal[^>]*>/);
@@ -27,7 +27,7 @@ test("native main menu moves screen-reader focus inside when shown", async () =>
 test("dismissing the native main menu restores screen-reader focus to its trigger", async () => {
   const { menuSource } = await readGlobalMenuSource();
 
-  assert.match(menuSource, /const menuTriggerRef = useRef<View>\(null\)/);
+  assert.match(menuSource, /const menuTriggerRef = useRef<PressableRef>\(null\)/);
   assert.match(menuSource, /const restoreMenuTriggerFocusRef = useRef\(false\)/);
   assert.match(menuSource, /const restoreMenuTriggerFrameRef = useRef<ReturnType<typeof requestAnimationFrame> \| null>\(null\)/);
   assert.match(menuSource, /function restoreMenuTriggerFocus\(\)[\s\S]*restoreMenuTriggerFocusRef\.current = false;[\s\S]*findNodeHandle\(menuTriggerRef\.current\)[\s\S]*AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\)/);

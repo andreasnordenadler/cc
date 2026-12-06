@@ -33,7 +33,7 @@ test("accessibility escape closes the native Help and Support modal", async () =
 test("native Help and Support modal moves screen-reader focus to its close button", async () => {
   const modal = await readHelpSupportModalSource();
 
-  assert.match(modal, /const closeButtonRef = useRef<View>\(null\)/);
+  assert.match(modal, /const closeButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     modal,
     /function focusCloseButton\(\)[\s\S]*findNodeHandle\(closeButtonRef\.current\)[\s\S]*AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\)/,

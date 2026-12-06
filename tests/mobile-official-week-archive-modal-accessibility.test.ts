@@ -56,7 +56,7 @@ test("accessibility escape closes the native official week archive modal", async
 test("native official week archive modal moves screen-reader focus to its close button", async () => {
   const { component, modal } = await readOfficialWeekArchiveModalSource();
 
-  assert.match(component, /const selectedWeekArchiveCloseButtonRef = useRef<View>\(null\)/);
+  assert.match(component, /const selectedWeekArchiveCloseButtonRef = useRef<PressableRef>\(null\)/);
   const focusHandlerPattern = /function focusSelectedWeekArchiveCloseButton\(\) \{\s*const nodeHandle = findNodeHandle\(selectedWeekArchiveCloseButtonRef\.current\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/;
   assert.match(component, focusHandlerPattern);
   assert.doesNotMatch(

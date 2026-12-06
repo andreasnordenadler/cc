@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/alt-text, @typescript-eslint/no-unused-vars, @typescript-eslint/no-require-imports */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ClerkProvider, useAuth, useClerk, useSSO, useSignIn, useSignUp, useUser } from "@clerk/clerk-expo";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
@@ -17,7 +17,7 @@ import {
   Animated,
   BackHandler,
   Easing,
-  findNodeHandle,
+  findNodeHandle as findNativeNodeHandle,
   Image,
   Linking,
   Modal,
@@ -93,6 +93,15 @@ import type { MobileAccountResponse, MobileAccountState, MobileBootstrap, Mobile
 type AppTab = "home" | "sideQuests" | "multiplayerSideQuests" | "officialLeaderboards" | "coatOfArms" | "account";
 type SideQuestCatalogIntent = "official" | "community-discover" | "my-custom" | "create-custom";
 type ChessAccountProvider = "lichess" | "chesscom";
+
+// Infer the mounted native instance from its component: this works in both
+// SDK 54's class-based declarations and the newer generated Strict TS API.
+type PressableRef = ComponentRef<typeof Pressable>;
+
+function findNodeHandle(target: PressableRef | null): number | null {
+  // The generated API also permits undefined when a target is unavailable.
+  return findNativeNodeHandle(target) ?? null;
+}
 
 type HelpTopic = "activeSolo" | "solo" | "proof" | "coat" | "multiplayerDetail" | "multiplayer" | "accounts";
 
@@ -1580,7 +1589,7 @@ const signedOutAuthBridge: MobileAuthBridge = {
 
 function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
   const insets = useSafeAreaInsets();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [programmaticScrollPreference] = useState(() => createLiveProgrammaticScrollPreference(true));
   const [scrollState, setScrollState] = useState({ y: 0, viewportHeight: 0, contentHeight: 0 });
   const [multiplayerCreateIntent, setMultiplayerCreateIntent] = useState(initialMultiplayerCreateIntent);
@@ -1834,7 +1843,8 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} translucent={false} />
+      {/* SDK 54's native Android status bar theme already configures the dark background and non-translucent mode. */}
+      <StatusBar barStyle="light-content" />
       <GradientBackdrop challenge={activeBackdropChallenge} />
       <View pointerEvents="none" style={styles.appWatermarkFrame}>
         <Image source={{ uri: absoluteAssetUrl("/sqc-logo-v11.png") }} style={styles.appWatermarkImage} resizeMode="contain" />
@@ -1935,8 +1945,8 @@ function FixedScreenCloseButton({ label, onPress, top }: { label: string; onPres
 
 function GlobalHamburgerMenu({ activeTab, account, onSelectTab, onOpenMultiplayerCreate, onOpenCustomSideQuests, onOpenCustomSideQuestCreate, onOpenSupport }: { activeTab: AppTab; account: MobileAccountResponse | null; onSelectTab: (tab: AppTab) => void; onOpenMultiplayerCreate: () => void; onOpenCustomSideQuests: () => void; onOpenCustomSideQuestCreate?: () => void; onOpenSupport: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuTriggerRef = useRef<View>(null);
-  const firstMenuItemRef = useRef<View>(null);
+  const menuTriggerRef = useRef<PressableRef>(null);
+  const firstMenuItemRef = useRef<PressableRef>(null);
   const restoreMenuTriggerFocusRef = useRef(false);
   const restoreMenuTriggerFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const insets = useSafeAreaInsets();
@@ -2181,7 +2191,7 @@ function TodayDashboard({
   const [showAllTrophyCabinet, setShowAllTrophyCabinet] = useState(false);
   const visibleActiveMultiplayer = showAllActiveMultiplayer ? activeMultiplayer : activeMultiplayer.slice(0, 5);
   const [completedProofId, setCompletedProofId] = useState<string | null>(null);
-  const completedProofCloseButtonRef = useRef<View>(null);
+  const completedProofCloseButtonRef = useRef<PressableRef>(null);
   const [celebrationUnlock, setCelebrationUnlock] = useState<CompletionCelebrationUnlock | null>(null);
   const celebratedCompletionIds = useRef<Set<string>>(new Set());
   const previousCompletedIdsRef = useRef<Set<string> | null>(null);
@@ -2779,8 +2789,8 @@ function JoinedMultiplayerQuestModal({
   const [adminQuestIds, setAdminQuestIds] = useState<string[]>(quest?.questIds ?? []);
   const [likeBusy, setLikeBusy] = useState(false);
   const syncedQuestIdRef = useRef<string | null>(null);
-  const closeButtonRef = useRef<View>(null);
-  const selectedRuleQuestCloseButtonRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
+  const selectedRuleQuestCloseButtonRef = useRef<PressableRef>(null);
 
   useEffect(() => {
     if (!quest) {
@@ -3456,8 +3466,8 @@ function CurrentSideQuestDetailModal({
   onOpenSupport: () => void;
 }) {
   const [coatExpanded, setCoatExpanded] = useState(false);
-  const closeButtonRef = useRef<View>(null);
-  const activeCoatLightboxCloseRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
+  const activeCoatLightboxCloseRef = useRef<PressableRef>(null);
   const activeQuest = signedIn.activeQuest;
   const proofFeedbackSession = useMemo(createModalProofFeedbackSession, []);
   useLayoutEffect(() => {
@@ -3665,7 +3675,7 @@ function CompletionCelebrationOverlay({
   challenge: MobileChallenge | null;
   onClose: () => void;
 }) {
-  const celebrationCloseButtonRef = useRef<View>(null);
+  const celebrationCloseButtonRef = useRef<PressableRef>(null);
 
   useEffect(() => {
     if (!unlock) return;
@@ -3962,7 +3972,7 @@ function buildMobileSupportDiagnostics(signedIn: MobileAccountState | null) {
 }
 
 function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessage = "" }: { visible: boolean; onClose: () => void; signedIn: MobileAccountState | null; authBridge: MobileAuthBridge; initialMessage?: string }) {
-  const closeButtonRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
   const [supportDraft, setSupportDraft] = useState({ message: initialMessage, includeDiagnostics: false });
   const { message: supportMessage, includeDiagnostics } = supportDraft;
   const supportSubmitInFlight = useRef(false);
@@ -4180,7 +4190,7 @@ function HelpSupportModal({ visible, onClose, signedIn, authBridge, initialMessa
 }
 
 function CommunityMultiplayerReportModal({ visible, quest, authBridge, onClose, onBlocked }: { visible: boolean; quest: MobileGroupQuestSummary | null; authBridge: MobileAuthBridge; onClose: () => void; onBlocked: () => void | Promise<unknown> }) {
-  const closeButtonRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
   const [reason, setReason] = useState("");
   const [submitState, setSubmitState] = useState<{ busy: boolean; message: string | null; error: string | null }>({ busy: false, message: null, error: null });
   const submitReportRequest = useRef(createMobileCommunityReportSubmitter()).current;
@@ -4888,11 +4898,11 @@ function GroupQuestDateTimeControl({
   const [pickerTarget, setPickerTarget] = useState<NativeDateTimePickerTarget>(null);
   const [pickerModalVisible, setPickerModalVisible] = useState(false);
   const [pickerModalSessionId, setPickerModalSessionId] = useState<number | null>(null);
-  const dateButtonRef = useRef<View>(null);
-  const timeButtonRef = useRef<View>(null);
-  const pickerDoneButtonRef = useRef<View>(null);
+  const dateButtonRef = useRef<PressableRef>(null);
+  const timeButtonRef = useRef<PressableRef>(null);
+  const pickerDoneButtonRef = useRef<PressableRef>(null);
   const [pickerModalSession] = useState(() =>
-    createDateTimePickerModalSessionController<Exclude<NativeDateTimePickerTarget, null>, View | null>({
+    createDateTimePickerModalSessionController<Exclude<NativeDateTimePickerTarget, null>, PressableRef | null>({
       show: (target, sessionId) => {
         setPickerTarget(target);
         setPickerModalSessionId(sessionId);
@@ -4910,7 +4920,7 @@ function GroupQuestDateTimeControl({
     }),
   );
 
-  function openNativePicker(target: Exclude<NativeDateTimePickerTarget, null>, trigger: View | null) {
+  function openNativePicker(target: Exclude<NativeDateTimePickerTarget, null>, trigger: PressableRef | null) {
     if (Platform.OS === "ios") {
       pickerModalSession.open(target, trigger);
       return;
@@ -5218,10 +5228,10 @@ function QuestBoardDashboard({
   const previewOffset = splitCatalog ? questCatalogPreviewOffset({ scrollY: scrollOffsetY, catalogTop: catalogLayout.y + catalogSplitLayout.y, splitHeight: catalogSplitLayout.height, previewHeight: catalogPreviewHeight }) : 0;
   const [catalogSelection, setCatalogSelection] = useState<QuestCatalogSelection | null>(null);
   const detailChallengeId = catalogDetailId(catalogSelection, "official-detail");
-  const selectedQuestCloseButtonRef = useRef<View>(null);
+  const selectedQuestCloseButtonRef = useRef<PressableRef>(null);
   const completedDetailId = catalogDetailId(catalogSelection, "completed-detail");
-  const completedQuestCloseButtonRef = useRef<View>(null);
-  const customBuilderCloseButtonRef = useRef<View>(null);
+  const completedQuestCloseButtonRef = useRef<PressableRef>(null);
+  const customBuilderCloseButtonRef = useRef<PressableRef>(null);
   const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
   const signedIn = soloMode === "account" && isAuthenticatedAccount(account) ? account : null;
   const guest = useGuestSolo();
@@ -7551,7 +7561,7 @@ function SideQuestsScreen({
   const completedCount = completedIds.size;
   const questHubGroups = bootstrap.discovery?.questHubGroups ?? [];
   const [customCreateOpen, setCustomCreateOpen] = useState(false);
-  const customBuilderCloseButtonRef = useRef<View>(null);
+  const customBuilderCloseButtonRef = useRef<PressableRef>(null);
   const [customDetailId, setCustomDetailId] = useState<string | null>(null);
   const [sideQuestCatalogTab, setSideQuestCatalogTab] = useState<"official" | "community">("official");
   const [customConditionEditorOpen, setCustomConditionEditorOpen] = useState(false);
@@ -8246,7 +8256,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     : officialMultiplayerId === confirmedInviteQuestId ? null : findSignedOutPublicMultiplayerQuest(officialPublicGroupQuests, officialMultiplayerId);
   const inviteJoinSynced = Boolean(confirmedInviteQuestId && [...activeGroupQuests, ...closedGroupQuests, ...allOfficialGroupQuests].some((quest) => quest.id === confirmedInviteQuestId && quest.joinState === "Joined"));
   const [officialWeekId, setOfficialWeekId] = useState<string | null>(null);
-  const officialWeekCloseButtonRef = useRef<View>(null);
+  const officialWeekCloseButtonRef = useRef<PressableRef>(null);
   const officialWeek = officialWeekId ? officialGroupQuestWeeks.find((week) => week.id === officialWeekId) ?? null : null;
 
   function closeOfficialWeek() {
@@ -8293,7 +8303,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
   const [createShowSelectedOnly, setCreateShowSelectedOnly] = useState(false);
   const [createQuestSelectionError, setCreateQuestSelectionError] = useState<string | null>(null);
   const lastHandledPendingCreateTokenRef = useRef(0);
-  const createBuilderCloseButtonRef = useRef<View>(null);
+  const createBuilderCloseButtonRef = useRef<PressableRef>(null);
   const multiplayerCustomQuestCatalog = useMemo(() => {
     const byId = new Map<string, MobileCustomSideQuest>();
     for (const quest of [...(signedInAccount?.customSideQuests ?? []), ...(signedInAccount?.communitySideQuests ?? [])]) {
@@ -9265,7 +9275,7 @@ function OfficialMultiplayerLeaderboardsScreen({ bootstrap, account, authBridge,
   const officialWeeks = signedInAccount?.officialGroupQuestWeeks ?? [];
   const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
   const [selectedWeekId, setSelectedWeekId] = useState<string | null>(null);
-  const selectedWeekArchiveCloseButtonRef = useRef<View>(null);
+  const selectedWeekArchiveCloseButtonRef = useRef<PressableRef>(null);
   const [groupQuestActionState, setGroupQuestActionState] = useState<{ busy: boolean; questId: string | null; message: string | null; error: string | null }>({ busy: false, questId: null, message: null, error: null });
   const allOfficialQuests = [...currentOfficialGroupQuests, ...previousOfficialGroupQuests, ...officialWeeks.flatMap((week) => week.quests)];
   const selectedQuest = selectedQuestId ? allOfficialQuests.find((quest) => quest.id === selectedQuestId) ?? null : null;
@@ -9842,7 +9852,7 @@ function CustomSideQuestDetailModal({
   const [manageBusy, setManageBusy] = useState<"duplicate" | "delete" | "state" | null>(null);
   const [likeBusy, setLikeBusy] = useState(false);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
-  const closeButtonRef = useRef<View>(null);
+  const closeButtonRef = useRef<PressableRef>(null);
   const lifecycle = quest?.lifecycle ?? "published";
   const canStart = lifecycle === "published";
   const startConfirmation = useAccountSoloStartConfirmation(quest?.id ?? null, accountActiveQuest, visible && signedIn && Boolean(quest) && !active && !completed && canStart, isSessionCurrent);
@@ -10899,8 +10909,8 @@ function ChessUsernameEditor({
   const [chessComUsername, setChessComUsername] = useState(account.chessAccounts.chessComUsername ?? "");
   const [saving, setSaving] = useState(false);
   const { message, error, setMessage, setError } = useAccessibleActionFeedback();
-  const lichessInputRef = useRef<TextInput>(null);
-  const chessComInputRef = useRef<TextInput>(null);
+  const lichessInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const chessComInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const savedFields = useRef({ runnerDisplayName, runnerBio, lichessUsername, chessComUsername });
 
   useEffect(() => {

@@ -60,7 +60,7 @@ test("accessibility escape closes the native Multiplayer Side Quest rules modal"
 test("native Multiplayer Side Quest rules modal moves screen-reader focus to its close button", async () => {
   const { component, modal } = await readMultiplayerRuleQuestModalSource();
 
-  assert.match(component, /const selectedRuleQuestCloseButtonRef = useRef<View>\(null\)/);
+  assert.match(component, /const selectedRuleQuestCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     component,
     /const selectedRuleQuestAccessibility = createModalAccessibilityController\(\{[\s\S]*getInitialFocusTarget: \(\) => selectedRuleQuestCloseButtonRef\.current,[\s\S]*findNodeHandle,[\s\S]*setAccessibilityFocus: AccessibilityInfo\.setAccessibilityFocus,[\s\S]*\}\);/,

@@ -52,7 +52,7 @@ test("accessibility escape closes the native completed Quest Board proof modal",
 test("native completed Quest Board proof modal moves screen-reader focus to its close button", async () => {
   const { dashboard, modal } = await readCompletedQuestDetailModalSource();
 
-  assert.match(dashboard, /const completedQuestCloseButtonRef = useRef<View>\(null\)/);
+  assert.match(dashboard, /const completedQuestCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     dashboard,
     /function focusCompletedQuestCloseButton\(\) \{\s*const nodeHandle = findNodeHandle\(completedQuestCloseButtonRef\.current\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/,

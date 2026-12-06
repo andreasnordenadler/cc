@@ -45,7 +45,7 @@ test("accessibility escape closes the Community Multiplayer report modal only wh
 test("native Community Multiplayer report modal moves screen-reader focus to its close button", async () => {
   const modal = await readCommunityReportModalSource();
 
-  assert.match(modal, /const closeButtonRef = useRef<View>\(null\)/);
+  assert.match(modal, /const closeButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     modal,
     /function focusCloseButton\(\)[\s\S]*findNodeHandle\(closeButtonRef\.current\)[\s\S]*AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\)/,

@@ -41,7 +41,7 @@ test("accessibility escape uses the Side Quests custom creator discard guard", a
 test("native Side Quests custom creator moves screen-reader focus to its close button", async () => {
   const screen = await readSideQuestsCustomCreatorModalSource();
 
-  assert.match(screen, /const customBuilderCloseButtonRef = useRef<View>\(null\)/);
+  assert.match(screen, /const customBuilderCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     screen,
     /function focusCustomBuilderCloseButton\(\) \{\s*const nodeHandle = findNodeHandle\(customBuilderCloseButtonRef\.current\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/,
