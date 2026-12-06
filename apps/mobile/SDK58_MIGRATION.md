@@ -1,0 +1,23 @@
+# Next mobile SDK: Expo 58 and iPhone Duo
+
+Decision proposal, 2026-12-06. The separately released SDK 54 / iOS SDK 26 build 6 stays unchanged. These are next-version preparations, not an upgrade or a release authorization.
+
+Expo 58 is the recommended destination: it was released 2026-10-15 and supports React Native 0.88, React 19.3 and the iOS 27 scene lifecycle. The latter is necessary for the observed Xcode 27 launch failure; the SDK 57 opt-in is an interim path. iPhone Duo layout should continue to respond to usable window width and safe-area insets, not hinge angle. The existing Android foldable catalogue already demonstrates that design.
+
+## Migration dependencies and trade-offs
+
+- SDK 58's minimum iOS version is 16.4 (SDK 54 supports 15.1). Confirm the product decision to drop the older iOS floor; Android still supports Android 7+. This does not change installed app compatibility today.
+- Upgrade Expo incrementally, 54 → 55 → 56 → 57 → 58, in a distinct development checkout. Align native modules, React, React Native and TypeScript against each SDK's actual compatibility matrix. The existing Mac Node 22.23.2 and Xcode 27.2 are suitable for the final target; the installed simulator runtimes are only 26.5 and 27.0, so Duo needs 27.1 or later. No runtime download is part of this source preparation.
+- `pnpm-workspace.yaml` globally pins `expo-constants` at the SDK 54 patch. Reconcile that override with each SDK's supported release, and retain the other reviewed dependency/patch/build-script controls. Never reuse the SDK 54 lockfile as a falsely upgraded one.
+- Native iOS is generated rather than tracked. Inspect the SDK 58 generated scene manifest, SceneDelegate and preserved URL callbacks rather than adding a custom UIKit startup path. The one tracked Android Gradle file contains existing release-signing protection; preserve/review that protection against the new native template. The foldable manifest plugin must continue to be idempotent and preserve the generated flags.
+- Keep both existing EAS configurations and release pins untouched until a selected SDK upgrade actually passes. For SDK 58 the official service lists an Xcode 27.1 image; document and verify exact image and lock before selecting any new release build, including both root and mobile config and their release tests. No cloud job is needed for the initial local qualification.
+- Current mobile auth is `@clerk/clerk-expo` 2.19.38 with custom hooks, browser OAuth, native Apple sign-in, secure token cache and session guards. Existing package peer ranges allow React 19 and RN >=0.73, which is not an SDK 58 integration test. Do not silently switch to a new Clerk major or replace the sign-in flow. The SDK is deprecated, and Clerk's current versioning guidance makes a separate migration review useful. Confirm the current peer compatibility and actual account/session behavior first.
+- SDK 56 changes the default global fetch to a streaming implementation. The mobile API now explicitly cancels discarded streaming responses on status-only failures and late timeout resolution, retaining the existing 401 structured signed-out behavior and absolute request deadline. Actual SDK 58 native networking still needs verification.
+
+## First acceptance after a selected SDK upgrade
+
+1. Generated native iOS project with SDK 27+, root scene lifecycle, existing Apple sign-in capability and deep-link scheme, plus local app launch and correct guest UI. Use local QA without production API or authentication, then the normal separately authorized real credential path for actual login.
+2. Verify Duo outer/inner width, safe areas, catalog selection continuity, and modal/scroll/accessibility focus in resize and split view. On Android, confirm the same behavior and the generated activity's configuration-change flags. Retain the proven compact fallback.
+3. Signed-out, warm session, fresh Apple sign-in, browser OAuth callbacks, account refresh, guest data and actual network timeouts must remain correct before choosing a release candidate. Keep the existing App Store review track unchanged until then.
+
+Primary sources: [Expo 58 release](https://expo.dev/changelog/sdk-58), [SDK support matrix](https://docs.expo.dev/versions/v58.0.0/), [Expo upgrade procedure](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/), [scene lifecycle](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md), [Expo 56 networking change](https://expo.dev/changelog/sdk-56), [build images](https://docs.expo.dev/build-reference/infrastructure/), [Clerk versions](https://clerk.com/docs/guides/development/upgrading/versioning).
