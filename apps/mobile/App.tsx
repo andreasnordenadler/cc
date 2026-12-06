@@ -76,6 +76,7 @@ import { resolveMobileSoloMode } from "./src/guest/soloPresentationMode";
 import { MAX_CUSTOM_CONDITIONS, getCustomConditionSlotCount, transitionCustomConditionState, type CustomConditionState } from "./src/custom/customConditionCapacity";
 import { shouldStackActiveQuestSummary } from "./src/layout/activeQuestLayout";
 import { getTodayDashboardLayout, MOBILE_CONTENT_HORIZONTAL_PADDING, TODAY_DASHBOARD_MAX_WIDTH, TODAY_DASHBOARD_PANE_GAP } from "./src/layout/todayDashboardLayout";
+import { catalogDetailId, catalogPreviewId, previewCatalogQuest, questCatalogPreviewOffset, shouldSplitQuestCatalog, transitionCatalogDetail, type QuestCatalogSelection } from "./src/layout/questCatalogLayout";
 import { createMobileHomeProofRefreshCoordinator, toMobileHomeProofRefreshActionState, type MobileHomeProofRefreshActionState, type MobileHomeProofRefreshFeedback, type MobileHomeProofRefreshSnapshot } from "./src/home/mobileHomeProofRefresh";
 import { buildLatestGameNotice } from "./src/home/latestGameNotice";
 import { describeMobileBoard, describeMobileBoardSquare } from "./src/proof/mobileBoardAccessibility";
@@ -1899,6 +1900,7 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
               onRefreshActiveProof={refreshActiveHomeProof}
               homeProofRefreshFeedback={shell.refreshFeedback}
               onAccountUpdated={loadAccount}
+              scrollOffsetY={scrollState.y}
               onScrollToY={(y, animated = true) => scrollViewRef.current?.scrollTo({ y, animated: programmaticScrollPreference.shouldAnimate(animated) })}
             />
           </>
@@ -4332,6 +4334,7 @@ function AppRow({
   blurImage = false,
   dimImage = false,
   overlaySeal = false,
+  selected,
   onPress,
 }: {
   title: string;
@@ -4347,6 +4350,7 @@ function AppRow({
   blurImage?: boolean;
   dimImage?: boolean;
   overlaySeal?: boolean;
+  selected?: boolean;
   onPress?: () => void;
 }) {
   const visibleStatus = status && !["Open", "Proof", "-"].includes(status) ? status : null;
@@ -4393,7 +4397,7 @@ function AppRow({
   );
 
   return interaction.interactive ? (
-    <Pressable accessibilityRole={interaction.accessibilityRole} style={compactStyles.appRow} onPress={interaction.onPress}>
+    <Pressable accessibilityRole={interaction.accessibilityRole} accessibilityState={selected === undefined ? undefined : { selected }} style={[compactStyles.appRow, selected && compactStyles.catalogRowSelected]} onPress={interaction.onPress}>
       {content}
     </Pressable>
   ) : (
@@ -5126,6 +5130,49 @@ function useCustomBuilderField<T>(initial: T, phase: { current: "idle" | "pendin
   }] as const;
 }
 
+// The wide pane is an overview, not another action form. Only Open details
+// enters the established guest/account/custom/current/completed detail routes.
+function QuestCatalogPreview({ title, imageSource, status, description, conditions, conditionLabel, creator, onOpen }: {
+  title: string;
+  imageSource: ImageSourcePropType;
+  status: string;
+  description: string;
+  conditions: string[];
+  conditionLabel: string;
+  creator?: string | null;
+  onOpen: () => void;
+}) {
+  return (
+    <View style={compactStyles.catalogPreviewCard}>
+      <View style={compactStyles.catalogPreviewHero}>
+        <Image source={imageSource} style={compactStyles.catalogPreviewCoat} resizeMode="contain" />
+        <Text style={compactStyles.sectionAction}>{status}</Text>
+        <Text accessibilityRole="header" style={compactStyles.catalogPreviewTitle}>{title}</Text>
+        {creator ? <Text style={compactStyles.communityEmptyCopy}>By {creator}</Text> : null}
+      </View>
+      <Text style={compactStyles.catalogPreviewDescription}>{description}</Text>
+      <Text accessibilityRole="header" style={compactStyles.catalogPreviewHeading}>{conditionLabel}</Text>
+      <View style={compactStyles.appRows}>
+        {conditions.map((condition, index) => (
+          <View key={index} style={compactStyles.conditionCompactRow}>
+            <View style={compactStyles.conditionCompactMainRow}>
+              <View style={compactStyles.conditionCompactIndexPill}>
+                <Text style={compactStyles.conditionCompactIndex}>{index + 1}</Text>
+              </View>
+              <View style={compactStyles.conditionCompactCopy}>
+                <Text style={compactStyles.conditionCompactMeta}>{condition}</Text>
+              </View>
+            </View>
+          </View>
+        ))}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open details for ${title}`} style={compactStyles.detailPrimaryButton} onPress={onOpen}>
+        <Text style={compactStyles.detailPrimaryButtonText}>Open details</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function QuestBoardDashboard({
   bootstrap,
   selectedChallenge,
@@ -5141,6 +5188,7 @@ function QuestBoardDashboard({
   onOpenChallengeDetail,
   onOpenMultiplayerCreate,
   onOpenSupport,
+  scrollOffsetY,
 }: {
   bootstrap: MobileBootstrap;
   selectedChallenge: MobileChallenge;
@@ -5156,10 +5204,21 @@ function QuestBoardDashboard({
   onOpenChallengeDetail: (challengeId: string) => void;
   onOpenMultiplayerCreate: (questId?: string) => void;
   onOpenSupport: () => void;
+  scrollOffsetY: number;
 }) {
-  const [detailChallengeId, setDetailChallengeId] = useState<string | null>(null);
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const catalogInsets = useSafeAreaInsets();
+  const [catalogLayout, setCatalogLayout] = useState({ width: 0, y: 0 });
+  const [catalogSplitLayout, setCatalogSplitLayout] = useState({ height: 0, y: 0 });
+  const [catalogPreviewHeight, setCatalogPreviewHeight] = useState(0);
+  // The actual catalog layout excludes the shell padding and safe area. Clamp
+  // to the current window as well so a fold cannot briefly retain stale width.
+  const splitCatalog = shouldSplitQuestCatalog({ contentWidth: Math.min(catalogLayout.width, Math.max(0, windowWidth - catalogInsets.left - catalogInsets.right - 20)), fontScale });
+  const previewOffset = splitCatalog ? questCatalogPreviewOffset({ scrollY: scrollOffsetY, catalogTop: catalogLayout.y + catalogSplitLayout.y, splitHeight: catalogSplitLayout.height, previewHeight: catalogPreviewHeight }) : 0;
+  const [catalogSelection, setCatalogSelection] = useState<QuestCatalogSelection | null>(null);
+  const detailChallengeId = catalogDetailId(catalogSelection, "official-detail");
   const selectedQuestCloseButtonRef = useRef<View>(null);
-  const [completedDetailId, setCompletedDetailId] = useState<string | null>(null);
+  const completedDetailId = catalogDetailId(catalogSelection, "completed-detail");
   const completedQuestCloseButtonRef = useRef<View>(null);
   const customBuilderCloseButtonRef = useRef<View>(null);
   const soloMode = resolveMobileSoloMode({ ...authBridge, accountAuthenticated: isAuthenticatedAccount(account) });
@@ -5216,7 +5275,7 @@ function QuestBoardDashboard({
   const [customSavePending, setCustomSavePending] = useState(false);
   const customSavePhase = useRef<"idle" | "pending" | "confirmed">("idle");
   const [customEditingQuestId, setCustomEditingQuestId] = useState<string | null>(null);
-  const [customDetailId, setCustomDetailId] = useState<string | null>(null);
+  const customDetailId = catalogDetailId(catalogSelection, "custom-detail");
   const [sideQuestCatalogTab, setSideQuestCatalogTab] = useState<"official" | "community">("official");
   const [communityView, setCommunityView] = useState<CommunityBrowseView>("discover");
   const [communitySearch, setCommunitySearch] = useState("");
@@ -5229,7 +5288,7 @@ function QuestBoardDashboard({
   const [communityReportOpen, setCommunityReportOpen] = useState(false);
   const [communityReportMessage, setCommunityReportMessage] = useState("");
   const [soloLikeBusyId, setSoloLikeBusyId] = useState<string | null>(null);
-  const [currentDetailOpen, setCurrentDetailOpen] = useState(false);
+  const currentDetailOpen = catalogDetailId(catalogSelection, "current-detail") !== null;
   const [actionState, setActionState] = useState<{ busy: boolean; message: string | null; error: string | null }>({ busy: false, message: null, error: null });
   const [customConditionEditorOpen, setCustomConditionEditorOpen] = useState(false);
   const [customQuestName, setCustomQuestName] = useCustomBuilderField("My custom Side Quest", customSavePhase);
@@ -5317,6 +5376,24 @@ function QuestBoardDashboard({
   const customBadgePreviewUrl = getCustomCoatPreviewUrl(customRuleRequirements, customQuestName);
   const canPublishCustomQuest = customRequirements.length > 0 || customConditionEditorOpen;
   const customConditionSlotCount = getCustomConditionSlotCount(customRequirements.length, customConditionEditorOpen, customEditingRequirementId);
+
+  // Exactly one chosen item and presentation own all details. Existing modal
+  // routes remain independent of width, including when a user folds mid-form.
+  function setDetailChallengeId(id: string | null) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "official-detail", id));
+  }
+
+  function setCompletedDetailId(id: string | null) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "completed-detail", id));
+  }
+
+  function setCustomDetailId(id: string | null) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "custom-detail", id));
+  }
+
+  function setCurrentDetailOpen(open: boolean) {
+    setCatalogSelection((current) => transitionCatalogDetail(current, "current-detail", open ? activeId : null));
+  }
 
   function applyCustomConditionState(next: CustomConditionState<CustomRuleRequirement>) {
     if (customSavePhase.current !== "idle") return;
@@ -5778,8 +5855,56 @@ function QuestBoardDashboard({
     return () => clearTimeout(timer);
   }, [activeId, onConsumePendingQuestOpen, pendingCompletedDetailId, pendingSideQuestDetailId, signedIn]);
 
+  function openOfficialCatalogQuest(challenge: BrowseQuest) {
+    if (challenge.browseKind === "coming-soon") {
+      Alert.alert(challenge.title, `Coming ${(challenge.releaseDate ? formatComingSoonDate(challenge.releaseDate) : null) ?? "soon"}.`);
+      return;
+    }
+    if (!signedIn) {
+      setDetailChallengeId(challenge.id);
+      return;
+    }
+    if (completedIds.has(challenge.id)) {
+      setCompletedDetailId(challenge.id);
+      return;
+    }
+    if (challenge.id === activeId) {
+      setCurrentDetailOpen(true);
+      return;
+    }
+    onSelectChallenge(challenge.id, "sideQuests");
+    setDetailChallengeId(challenge.id);
+  }
+
+  function selectOfficialCatalogQuest(challenge: BrowseQuest) {
+    if (splitCatalog && challenge.browseKind === "live") {
+      setCatalogSelection(previewCatalogQuest("official", challenge.id));
+      return;
+    }
+    openOfficialCatalogQuest(challenge);
+  }
+
+  function selectCustomCatalogQuest(source: "community" | "library", quest: CustomLibraryQuest) {
+    if (splitCatalog) {
+      setCatalogSelection(previewCatalogQuest(source, quest.id));
+      return;
+    }
+    setCustomDetailId(quest.id);
+  }
+
+  const previewSource = sideQuestCatalogTab === "official" ? "official" : communityView === "discover" ? "community" : "library";
+  const visiblePreviewCustomQuests = previewSource === "community" ? visibleCommunityBrowseQuests : previewSource === "library" ? filteredCustomDrafts : [];
+  const previewOfficialId = previewSource === "official" ? catalogPreviewId(catalogSelection, "official", sortedQuests.filter((quest) => quest.browseKind === "live").map((quest) => quest.id)) : null;
+  const previewCustomId = previewSource !== "official" ? catalogPreviewId(catalogSelection, previewSource, visiblePreviewCustomQuests.map((quest) => quest.id)) : null;
+  const previewOfficial = sortedQuests.find((quest) => quest.id === previewOfficialId) ?? null;
+  const previewCustom = visiblePreviewCustomQuests.find((quest) => quest.id === previewCustomId) ?? null;
+  const previewCustomRules = previewCustom ? getCustomRuleDetailLines(previewCustom.config, previewCustom.summary) : null;
+
   return (
-    <View style={compactStyles.stack}>
+    <View style={compactStyles.stack} onLayout={(event) => {
+      const { width, y } = event.nativeEvent.layout;
+      setCatalogLayout((current) => current.width === width && current.y === y ? current : { width, y });
+    }}>
       <View style={compactStyles.sideQuestListEmblemWrap}>
         <Image source={SQC_GENERIC_COAT_GLOW_ASSET} style={compactStyles.sideQuestListEmblemGlow} resizeMode="contain" />
         <Image source={SQC_COAT_OF_ARMS_ASSET} style={compactStyles.sideQuestListEmblem} resizeMode="contain" />
@@ -5833,6 +5958,11 @@ function QuestBoardDashboard({
         </View>
       ) : null}
 
+      <View style={splitCatalog ? compactStyles.catalogSplit : undefined} onLayout={(event) => {
+        const { height, y } = event.nativeEvent.layout;
+        setCatalogSplitLayout((current) => current.height === height && current.y === y ? current : { height, y });
+      }}>
+      <View style={splitCatalog ? compactStyles.catalogListColumn : undefined}>
       {sideQuestCatalogTab === "official" ? (
         <View style={compactStyles.appSection}>
           <View style={compactStyles.panelHeaderRow}>
@@ -5858,26 +5988,8 @@ function QuestBoardDashboard({
                 blurImage={comingSoon}
                 dimImage={comingSoon}
                 overlaySeal={completed}
-                onPress={() => {
-                  if (comingSoon) {
-                    Alert.alert(challenge.title, `Coming ${comingSoonDate ?? "soon"}.`);
-                    return;
-                  }
-                  if (!signedIn) {
-                    setDetailChallengeId(challenge.id);
-                    return;
-                  }
-                  if (completed) {
-                    setCompletedDetailId(challenge.id);
-                    return;
-                  }
-                  if (active) {
-                    setCurrentDetailOpen(true);
-                    return;
-                  }
-                  onSelectChallenge(challenge.id, "sideQuests");
-                  setDetailChallengeId(challenge.id);
-                }}
+                selected={splitCatalog ? previewOfficialId === challenge.id : undefined}
+                onPress={() => selectOfficialCatalogQuest(challenge)}
               />
             );
             })}
@@ -5941,7 +6053,7 @@ function QuestBoardDashboard({
               {communityBrowseQuests.length ? (
                 <View style={compactStyles.sideQuestCatalogRows}>
                   {visibleCommunityBrowseQuests.map((quest) => (
-                    <AppRow key={quest.id} title={quest.name} titleAccessory={<MobileLikePill likeSummary={quest.likeSummary} label={quest.name} busy={soloLikeBusyId === quest.id} onPress={() => void toggleCommunitySoloLike(quest)} />} meta={`${quest.creatorName ? `By ${quest.creatorName} · ` : ""}${cleanCustomRuleSummaryText(quest.summary)} · ${getCustomStatsLine(quest.stats)}`} status={getCustomLifecycleStatus(quest, activeId, Boolean(signedIn?.completedQuests.some((completedQuest) => completedQuest.id === quest.id)))} sourceBadge={quest.ownedByYou ? "Yours" : "Community"} imageSource={getCustomQuestImageSource(quest.badgeImageUrl)} variant="seal" onPress={() => setCustomDetailId(quest.id)} />
+                    <AppRow key={quest.id} title={quest.name} titleAccessory={<MobileLikePill likeSummary={quest.likeSummary} label={quest.name} busy={soloLikeBusyId === quest.id} onPress={() => void toggleCommunitySoloLike(quest)} />} meta={`${quest.creatorName ? `By ${quest.creatorName} · ` : ""}${cleanCustomRuleSummaryText(quest.summary)} · ${getCustomStatsLine(quest.stats)}`} status={getCustomLifecycleStatus(quest, activeId, Boolean(signedIn?.completedQuests.some((completedQuest) => completedQuest.id === quest.id)))} sourceBadge={quest.ownedByYou ? "Yours" : "Community"} imageSource={getCustomQuestImageSource(quest.badgeImageUrl)} variant="seal" selected={splitCatalog ? previewCustomId === quest.id : undefined} onPress={() => selectCustomCatalogQuest("community", quest)} />
                   ))}
                   {hiddenCommunityBrowseCount ? (
                     <Pressable accessibilityRole="button" accessibilityLabel="Load more Community Side Quests" style={compactStyles.secondaryAction} onPress={() => setCommunityBrowseLimit((current) => current + 10)}>
@@ -6022,7 +6134,7 @@ function QuestBoardDashboard({
               {filteredCustomDrafts.length ? (
                 <View style={compactStyles.sideQuestCatalogRows}>
                   {filteredCustomDrafts.map((draft) => (
-                    <AppRow key={draft.id} title={draft.name} meta={`${getCustomLibraryMeta(draft)} · ${getCustomStatsLine(draft.stats)}`} status={getCustomLifecycleStatus(draft, activeId, Boolean(signedIn?.completedQuests.some((quest) => quest.id === draft.id)))} sourceBadge={draft.lifecycle === "draft" ? "Draft" : draft.visibility === "public" ? "Community" : "Private"} imageSource={getCustomQuestImageSource(draft.badgeImageUrl)} variant="seal" onPress={() => setCustomDetailId(draft.id)} />
+                    <AppRow key={draft.id} title={draft.name} meta={`${getCustomLibraryMeta(draft)} · ${getCustomStatsLine(draft.stats)}`} status={getCustomLifecycleStatus(draft, activeId, Boolean(signedIn?.completedQuests.some((quest) => quest.id === draft.id)))} sourceBadge={draft.lifecycle === "draft" ? "Draft" : draft.visibility === "public" ? "Community" : "Private"} imageSource={getCustomQuestImageSource(draft.badgeImageUrl)} variant="seal" selected={splitCatalog ? previewCustomId === draft.id : undefined} onPress={() => selectCustomCatalogQuest("library", draft)} />
                   ))}
                 </View>
               ) : (
@@ -6035,6 +6147,22 @@ function QuestBoardDashboard({
           )}
         </>
       )}
+      </View>
+      {splitCatalog ? (
+        <View style={[compactStyles.catalogPreviewColumn, { transform: [{ translateY: previewOffset }] }]} onLayout={(event) => setCatalogPreviewHeight(event.nativeEvent.layout.height)}>
+          {previewOfficial ? (
+            <QuestCatalogPreview title={previewOfficial.title} imageSource={getChallengeCoatImageSource(previewOfficial)} status={activeId === previewOfficial.id ? "Active" : completedIds.has(previewOfficial.id) ? "Completed" : previewOfficial.difficulty} description={previewOfficial.objective} conditions={getOfficialChallengeConditions(previewOfficial)} conditionLabel="Complete every condition" onOpen={() => openOfficialCatalogQuest(previewOfficial)} />
+          ) : previewCustom && previewCustomRules ? (
+            <QuestCatalogPreview title={previewCustom.name} imageSource={getCustomQuestImageSource(previewCustom.badgeImageUrl)} status={getCustomLifecycleStatus(previewCustom, activeId, Boolean(signedIn?.completedQuests.some((quest) => quest.id === previewCustom.id)))} description={cleanCustomRuleSummaryText(previewCustom.summary)} conditions={previewCustomRules.lines} conditionLabel={previewCustomRules.logicLabel} creator={previewCustom.creatorName} onOpen={() => setCustomDetailId(previewCustom.id)} />
+          ) : (
+            <View style={compactStyles.catalogPreviewCard}>
+              <Text accessibilityRole="header" style={compactStyles.catalogPreviewHeading}>Side Quest details</Text>
+              <Text style={compactStyles.communityEmptyCopy}>Select a Side Quest from the catalog to see its rules and status here.</Text>
+            </View>
+          )}
+        </View>
+      ) : null}
+      </View>
 
       <CustomSideQuestDetailModal
         quest={customDetailDraft}
@@ -7339,6 +7467,7 @@ function ActiveScreen({
   onRefreshActiveProof,
   homeProofRefreshFeedback,
   onAccountUpdated,
+  scrollOffsetY,
   onScrollToY,
 }: {
   activeTab: AppTab;
@@ -7364,13 +7493,14 @@ function ActiveScreen({
   onRefreshActiveProof: (challengeId: string) => Promise<MobileHomeProofRefreshFeedback | null>;
   homeProofRefreshFeedback: MobileHomeProofRefreshFeedback | null;
   onAccountUpdated: AccountUpdatedCallback;
+  scrollOffsetY: number;
   onScrollToY: (y: number, animated?: boolean) => void;
 }) {
   switch (activeTab) {
     case "home":
       return <TodayDashboard bootstrap={bootstrap} account={soloAccount} authBridge={authBridge} onSelectTab={onSelectTab} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} onSelectChallenge={onSelectChallenge} onOpenChallengeDetail={onOpenChallengeDetail} onRefreshActiveProof={onRefreshActiveProof} homeProofRefreshFeedback={homeProofRefreshFeedback} onAccountUpdated={onAccountUpdated} />;
     case "sideQuests":
-      return <QuestBoardDashboard bootstrap={bootstrap} selectedChallenge={selectedChallenge} pendingSideQuestDetailId={pendingSideQuestDetailId} pendingCompletedDetailId={pendingCompletedDetailId} pendingSideQuestCatalogIntent={pendingSideQuestCatalogIntent} onConsumePendingQuestOpen={onConsumePendingQuestOpen} account={soloAccount} authBridge={authBridge} onSelectChallenge={onSelectChallenge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} onOpenChallengeDetail={onOpenChallengeDetail} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} />;
+      return <QuestBoardDashboard bootstrap={bootstrap} selectedChallenge={selectedChallenge} pendingSideQuestDetailId={pendingSideQuestDetailId} pendingCompletedDetailId={pendingCompletedDetailId} pendingSideQuestCatalogIntent={pendingSideQuestCatalogIntent} onConsumePendingQuestOpen={onConsumePendingQuestOpen} account={soloAccount} authBridge={authBridge} onSelectChallenge={onSelectChallenge} onSelectTab={onSelectTab} onAccountUpdated={onAccountUpdated} onOpenChallengeDetail={onOpenChallengeDetail} onOpenMultiplayerCreate={onOpenMultiplayerCreate} onOpenSupport={onOpenSupport} scrollOffsetY={scrollOffsetY} />;
     case "multiplayerSideQuests":
       return <MultiplayerSideQuestsScreen bootstrap={bootstrap} account={account} authBridge={authBridge} onSelectTab={onSelectTab} pendingCreateOpenToken={pendingMultiplayerCreateOpenToken} pendingCreateQuestId={pendingMultiplayerCreateQuestId} onConsumePendingCreateOpen={onConsumePendingMultiplayerCreate} onAccountUpdated={onAccountUpdated} />;
     case "officialLeaderboards":
@@ -11674,6 +11804,16 @@ const compactStyles = StyleSheet.create({
   homeFeatureMetaRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 2 },
   homeFeatureMeta: { overflow: "hidden", color: "rgba(255,247,232,.82)", fontSize: 9, lineHeight: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: .42, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, backgroundColor: "rgba(255,247,232,.065)", borderWidth: 1, borderColor: "rgba(255,247,232,.1)" },
   appRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,.065)" },
+  catalogRowSelected: { backgroundColor: "rgba(245,200,106,.13)", borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: 9 },
+  catalogSplit: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  catalogListColumn: { flex: 1.05, minWidth: 0 },
+  catalogPreviewColumn: { flex: 1, minWidth: 0 },
+  catalogPreviewCard: { gap: 12, padding: 14, borderRadius: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: "rgba(245,200,106,.25)" },
+  catalogPreviewHero: { gap: 6, alignItems: "center" },
+  catalogPreviewCoat: { width: 94, height: 104 },
+  catalogPreviewTitle: { color: colors.paper, fontSize: 24, fontWeight: "900", textAlign: "center" },
+  catalogPreviewHeading: { color: colors.paper, fontSize: 16, fontWeight: "900" },
+  catalogPreviewDescription: { color: colors.paper, fontSize: 14, lineHeight: 20, fontWeight: "700" },
   rowCoatFrame: { width: 32, height: 36, alignItems: "center", justifyContent: "center", overflow: "visible" },
   rowCoatGlowImage: { position: "absolute", width: 44, height: 48, opacity: .62, transform: [{ translateY: 3 }] },
   rowCoatSoftGlow: { position: "absolute", width: 50, height: 54, opacity: .9, transform: [{ translateY: 2 }] },
