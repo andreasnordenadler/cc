@@ -43,10 +43,10 @@
       "node": "22.22.0",
       "pnpm": "11.11.0",
       "ios": {
-        "image": "macos-sequoia-15.6-xcode-26.0"
+        "image": "macos-tahoe-26.6-xcode-27.2"
       },
       "android": {
-        "image": "sdk-54"
+        "image": "ubuntu-26.04-jdk-17-ndk-r27b-sdk-58"
       },
       "env": {
         "EXPO_PUBLIC_SQC_API_BASE_URL": "https://sidequestchess.com",
