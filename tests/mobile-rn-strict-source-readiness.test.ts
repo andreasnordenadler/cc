@@ -29,10 +29,12 @@ test("actual native handle adapter normalizes a missing strict-API result for ex
   }
 });
 
-test("StatusBar relies on the supported style prop and retains the identical SDK54 Android theme fallback", () => {
+test("StatusBar relies on the supported style prop and matching SDK58 native theme", () => {
   const statusBar = source.match(/<StatusBar\b[^>]*\/>/g);
   assert.deepEqual(statusBar, ['<StatusBar barStyle="light-content" />']);
   const config = JSON.parse(readFileSync(new URL("../apps/mobile/app.json", import.meta.url), "utf8"));
-  assert.deepEqual(config.expo.androidStatusBar, { backgroundColor: "#060507", barStyle: "light-content", translucent: false });
+  assert.deepEqual(config.expo.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === "expo-status-bar"), ["expo-status-bar", { hidden: false, style: "light" }]);
+  assert.equal(config.expo.userInterfaceStyle, "dark");
+  assert.equal(Object.hasOwn(config.expo, "androidStatusBar"), false);
   assert.match(source, /bg: "#060507"/);
 });
