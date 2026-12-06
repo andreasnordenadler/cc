@@ -1211,7 +1211,7 @@ export function MobileSupportScreen({
     },
     {
       title: "Why proof may not work yet",
-      body: "Proof checks your newest public games after you choose a Side Quest. If it does not pass, make sure the game is finished, public, played on your connected username, and matches the rule.",
+      body: "Proof checks your newest public games after you choose a Side Quest. If it does not pass, make sure the game is finished, public, played on the chess username you chose for the quest or connected to your account, and matches the rule.",
       action: { label: "Choose a Side Quest", href: "/side-quests" },
     },
     {
@@ -1226,7 +1226,7 @@ export function MobileSupportScreen({
     },
     {
       title: "Coat of Arms",
-      body: "Completing a Side Quest unlocks its Coat of Arms. Your unlocked Coats of Arms stay in your account and appear in the Trophy Cabinet.",
+      body: "Completing a Side Quest unlocks its Coat of Arms. When signed in, your unlocked Coats of Arms stay in your account and appear in the Trophy Cabinet. In the app, guest Official Solo unlocks stay in the local Trophy Cabinet on that device and are not synchronized into an account.",
       action: { label: "Open Trophy Cabinet", href: "/trophy-cabinet" },
     },
   ];
