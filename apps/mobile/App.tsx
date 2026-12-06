@@ -11716,7 +11716,7 @@ const compactStyles = StyleSheet.create({
   homeMenuSpacer: { width: 40, height: 40 },
   homeMenuOverlay: { flex: 1, backgroundColor: "rgba(14,10,7,.018)", justifyContent: "flex-start", alignItems: "stretch", paddingTop: 112, paddingHorizontal: 18 },
   globalMenuOverlay: { paddingHorizontal: 16 },
-  homeMenuBackdrop: { ...StyleSheet.absoluteFillObject, zIndex: 0, elevation: 0 },
+  homeMenuBackdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 0, elevation: 0 },
   homeMenuPanel: { alignSelf: "flex-start", width: 232, marginLeft: 2, gap: 2, paddingVertical: 4, paddingHorizontal: 4, borderRadius: 13, backgroundColor: "rgba(78,54,33,.93)", borderWidth: 1, borderColor: "rgba(245,200,106,.16)", shadowColor: "#000", shadowOpacity: .10, shadowRadius: 7, shadowOffset: { width: 0, height: 5 }, zIndex: 2, elevation: 8 },
   homeMenuItems: { gap: 2 },
   homeMenuItem: { minHeight: 30, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 9, backgroundColor: "transparent" },
