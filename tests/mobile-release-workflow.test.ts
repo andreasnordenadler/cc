@@ -37,7 +37,7 @@ test("mobile release dependencies resolve newly disclosed uuid and tar vulnerabi
 
   const overrides = mappingFor(workspace, "overrides");
   assert.equal(overrides.get("uuid@<11.1.1"), "11.1.1");
-  assert.equal(overrides.get("tar@<7.5.21"), "7.5.21");
+  assert.equal(overrides.get("tar@<7.5.24"), "7.5.24");
 
   assert.deepEqual(resolvedVersions(lockfile, "uuid"), ["11.1.1"]);
   // SDK 58's CLI no longer resolves the vulnerable tar dependency at all.
@@ -54,8 +54,8 @@ test("mobile release audit patches available fixes and narrowly accepts only Met
   const lockfile = readRepoFile("pnpm-lock.yaml");
   const releaseScript = readRepoFile("scripts/mobile-release.mjs");
 
-  assert.equal(packageJson.dependencies.next, "16.3.8");
-  assert.equal(packageJson.devDependencies["eslint-config-next"], "16.3.8");
+  assert.equal(packageJson.dependencies.next, "16.4.1");
+  assert.equal(packageJson.devDependencies["eslint-config-next"], "16.4.1");
   assert.match(workspace, /^  '@xmldom\/xmldom@>=0\.7\.0 <0\.8\.15': "0\.8\.15"$/m);
   assert.match(workspace, /^  '@xmldom\/xmldom@>=0\.9\.0 <0\.9\.12': "0\.9\.12"$/m);
   assert.match(workspace, /^  js-yaml@>=3\.0\.0 <3\.15\.2: "3\.15\.2"$/m);
@@ -63,7 +63,11 @@ test("mobile release audit patches available fixes and narrowly accepts only Met
   assert.match(workspace, /^  nanoid@<3\.3\.18: "3\.3\.18"$/m);
   assert.match(workspace, /^  sharp@<0\.35\.5: "0\.35\.5"$/m);
   assert.match(workspace, /^  brace-expansion: "5\.0\.11"$/m);
-  assert.match(workspace, /^  undici: "6\.28\.1"$/m);
+  assert.match(workspace, /^  undici: "6\.29\.1"$/m);
+  assert.match(workspace, /^  ws: "8\.23\.0"$/m);
+  assert.match(workspace, /^  cross-spawn@>=7\.0\.0 <7\.1\.1: "7\.1\.1"$/m);
+  assert.match(workspace, /^  node-forge@<1\.4\.1: "1\.4\.1"$/m);
+  assert.match(workspace, /^  zod@>=4\.0\.0 <4\.6\.6: "4\.6\.6"$/m);
   assert.match(workspace, /^  shell-quote: "1\.11\.0"$/m);
   assert.match(workspace, /^  source-map-js@<1\.2\.2: "1\.2\.2"$/m);
   assert.match(workspace, /^  compression@<1\.8\.2: "1\.8\.2"$/m);
@@ -71,7 +75,7 @@ test("mobile release audit patches available fixes and narrowly accepts only Met
   assert.deepEqual(resolvedVersions(lockfile, "js-yaml"), ["4.3.2"]);
   assert.deepEqual(resolvedVersions(lockfile, "nanoid"), ["3.3.18"]);
   assert.deepEqual(resolvedVersions(lockfile, "undici"), []);
-  for (const [name, version] of Object.entries({ sharp: "0.35.5", "brace-expansion": "5.0.11", "shell-quote": "1.11.0", "source-map-js": "1.2.2", compression: "1.8.2" })) {
+  for (const [name, version] of Object.entries({ sharp: "0.35.5", "brace-expansion": "5.0.11", ws: "8.23.0", "cross-spawn": "7.1.1", "node-forge": "1.4.1", zod: "4.6.6", "shell-quote": "1.11.0", "source-map-js": "1.2.2", compression: "1.8.2" })) {
     assert.deepEqual(resolvedVersions(lockfile, name), [version]);
   }
 

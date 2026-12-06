@@ -29,9 +29,13 @@ test("audit requires verified installed backports rather than accepting the advi
   ].map(([id, name, version, findingPath]) => [id, {
     github_advisory_id: id, module_name: name, severity: "high", findings: [{ version, paths: [findingPath] }],
   }]));
-  assert.deepEqual(evaluateProductionAudit({ advisories }), {
-    acceptedAdvisories: [], patchedAdvisories: ["GHSA-86w9-cpqp-85rv", "GHSA-vfj7-8cjw-p6xm"],
+  assert.deepEqual(evaluateProductionAudit({ advisories: { braces: advisories["GHSA-vfj7-8cjw-p6xm"] } }), {
+    acceptedAdvisories: [], patchedAdvisories: ["GHSA-vfj7-8cjw-p6xm"],
   });
+  // Forge 1.4.1 includes the upstream fix. Its installed source must not be
+  // treated as the historical exact-version 1.4.0 backport.
+  assert.equal(JSON.parse(readFileSync(path.join(resolveAuditPackage(forgePath), "package.json"), "utf8")).version, "1.4.1");
+  assert.throws(() => evaluateProductionAudit({ advisories }), /audit blocked/);
   const forgeAdvisory = advisories["GHSA-86w9-cpqp-85rv"];
   assert.throws(() => evaluateProductionAudit({ advisories: { bad: {
     ...forgeAdvisory, findings: [{ version: "1.4.0", paths: [forgePath, "root>node-forge"] }],
@@ -99,7 +103,7 @@ test("backport admission is source-bound and rejects mismatched versions, identi
   ]) {
     const advisory = { github_advisory_id: id, module_name: name };
     const finding = { version, paths: [findingPath] };
-    assert.equal(verifyPatchedFinding(advisory, finding), true);
+    assert.equal(verifyPatchedFinding(advisory, finding), name === "braces");
     assert.equal(verifyPatchedFinding(advisory, { ...finding, version: "0.0.0" }), false);
     assert.equal(verifyPatchedFinding({ ...advisory, module_name: "other" }, finding), false);
     assert.equal(verifyPatchedFinding(advisory, { ...finding, paths: [findingPath, "root>" + name] }), false);
