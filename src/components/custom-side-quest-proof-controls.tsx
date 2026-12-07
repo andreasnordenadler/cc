@@ -144,6 +144,7 @@ export default function CustomSideQuestProofControls({
           <h3>{latestAttempt.failureLabel ?? (latestAttempt.status === "passed" ? "Proof check passed" : "No completion yet")}</h3>
           <p>{latestAttempt.summary}</p>
           {latestAttempt.failureExplanation ? <p>{latestAttempt.failureExplanation}</p> : null}
+          {latestAttempt.status === "failed" && latestAttempt.failureLabel?.trim() && latestAttempt.failureExplanation?.trim() && !busy && !error ? <small>The quest goblin hasn’t stamped this one yet.</small> : null}
           {latestAttempt.lastMoveSan ? <small>Last move: {latestAttempt.lastMoveSan}</small> : null}
           <ProofPositionMiniBoard fen={latestAttempt.finalPositionFen} label="Latest checked proof chess board" />
         </div>
