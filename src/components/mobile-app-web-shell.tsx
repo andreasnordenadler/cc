@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import OfficialSoloLikeControl from "./official-solo-like-control";
+import OfficialSoloShareControls from "./official-solo-share-controls";
 import { MobileSupportComposer, type MobileWebSupportMessage } from "./mobile-support-composer";
 import type { CommunityLikeSummary } from "@/lib/community-likes";
 import { CHALLENGES, type Challenge } from "@/lib/challenges";
@@ -43,6 +44,7 @@ import { buildCommunityQuestDetailHref, type CommunityDiscoveryState } from "@/l
 import { buildCommunityMultiplayerDetailHref, type CommunityMultiplayerDiscoveryState } from "@/lib/multiplayer-discovery-state";
 import type { CustomOwnerSaveInput } from "@/lib/custom-owner-controls";
 import DesktopTrophyCollection from "./desktop-trophy-collection";
+import { summarizeOfficialTrophyProgress } from "@/lib/official-trophy-progress";
 import DesktopSoloDifficultyNav from "./desktop-solo-difficulty-nav";
 import ResponsiveAccountSetupLink from "./responsive-account-setup-link";
 
@@ -1424,8 +1426,17 @@ export function MobileTrophyCabinetScreen({
   const officialSoloRows = soloRows.filter((row) => row.source === "officialSolo" || row.source === "solo" || !row.source);
   const customSoloRows = soloRows.filter((row) => row.source === "customSolo");
   const communitySoloRows = soloRows.filter((row) => row.source === "communitySolo");
-  const earnedIds = new Set(soloRows.map((row) => row.id.replace(/^solo-/, "")));
+  const earnedIds = new Set(officialSoloRows.map((row) => row.id.replace(/^solo-/, "")));
+  const officialProgress = summarizeOfficialTrophyProgress(officialChallenges, earnedIds);
+  const featuredCoat = officialChallenges.find((challenge) => earnedIds.has(challenge.id));
   const unlockedCount = trophyRows.length;
+  const earnedCategories = [
+    { count: officialSoloRows.length, label: "Official Solo Side Quest" },
+    { count: customSoloRows.length, label: "Custom Solo Side Quest" },
+    { count: communitySoloRows.length, label: "Community Solo Side Quest" },
+    { count: officialMultiplayerRows.length, label: "Official Multiplayer Side Quest" },
+    { count: communityMultiplayerRows.length, label: "Community Multiplayer Side Quest" },
+  ].filter((category) => category.count > 0);
 
   void _proofReceiptCount;
 
@@ -1442,10 +1453,61 @@ export function MobileTrophyCabinetScreen({
         <p>Review earned Coats of Arms and podium finishes, then browse the complete Official Solo collection without leaving your cabinet.</p>
       </header>
 
+      {signedIn && officialProgress.total > 0 ? (
+        <section className="sqc-trophy-progress" aria-labelledby="official-coat-progress-title">
+          <div className="sqc-trophy-progress-heading">
+            <div>
+              <span className="sqc-trophy-progress-eyebrow">Official Solo collection</span>
+              <h2 id="official-coat-progress-title">The heraldry hall</h2>
+              <p>{officialProgress.remaining === 0
+                ? "Every official Coat of Arms is yours. The royal archivist is speechless."
+                : officialProgress.earned === 0
+                  ? "Every great collection starts with one profoundly unnecessary Coat of Arms."
+                  : `${officialProgress.remaining} more official ${officialProgress.remaining === 1 ? "Coat of Arms" : "Coats of Arms"} to fill the hall.`}</p>
+            </div>
+            <strong className="sqc-trophy-progress-number">{officialProgress.earned}<span> / {officialProgress.total} unlocked</span></strong>
+          </div>
+          <progress className="sqc-trophy-progress-meter" aria-label="Official Solo Coats of Arms unlocked" value={officialProgress.earned} max={officialProgress.total} />
+          <ul className="sqc-trophy-milestones" aria-label="Collection milestones">
+            {officialProgress.milestones.map((milestone) => (
+              <li key={milestone.label} data-reached={milestone.reached}>
+                <span aria-hidden="true">{milestone.reached ? "✓" : "◇"}</span>
+                <div><strong>{milestone.label}</strong><small>{milestone.reached ? "Reached" : `${milestone.remaining} to go`}</small></div>
+              </li>
+            ))}
+          </ul>
+          <div className="sqc-trophy-progress-difficulties" aria-label="Collection progress by difficulty">
+            {officialProgress.difficulties.map((group) => (
+              <div key={group.difficulty}>
+                <div><strong>{group.difficulty}</strong><span>{group.earned} / {group.total}</span></div>
+                <progress aria-label={`${group.difficulty} Coats of Arms unlocked`} value={group.earned} max={group.total} />
+              </div>
+            ))}
+          </div>
+          <p className="sqc-trophy-progress-note">Milestones mark collection progress only; they do not award extra trophies.</p>
+          {featuredCoat ? (
+            <div className="sqc-trophy-featured">
+              <Image alt="" src={toMobileAssetPath(featuredCoat.badgeIdentity.image) ?? mobileAsset.fallbackBadge} width={66} height={74} />
+              <div className="sqc-trophy-featured-copy">
+                <span className="sqc-trophy-progress-eyebrow">From your collection</span>
+                <strong>{featuredCoat.title}</strong>
+                <p>Share the public quest behind this Coat of Arms, not your personal proof receipt.</p>
+              </div>
+              <OfficialSoloShareControls id={featuredCoat.id} title={featuredCoat.title} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {signedIn ? (
         <section className="sqc-native-card sqc-trophy-summary" aria-label="Trophy Cabinet summary">
           <span className="sqc-card-eyebrow">Trophy Cabinet</span>
-          <h2>{unlockedCount ? `${unlockedCount} unlocked: ${officialSoloRows.length} Official Solo Side Quest${officialSoloRows.length === 1 ? "" : "s"} · ${customSoloRows.length} Custom Solo Side Quest${customSoloRows.length === 1 ? "" : "s"} · ${communitySoloRows.length} Community Solo Side Quest${communitySoloRows.length === 1 ? "" : "s"} · ${officialMultiplayerRows.length} Official Multiplayer Side Quest${officialMultiplayerRows.length === 1 ? "" : "s"} · ${communityMultiplayerRows.length} Community Multiplayer Side Quest${communityMultiplayerRows.length === 1 ? "" : "s"}` : "No unlocked trophies yet."}</h2>
+          <h2>{unlockedCount ? `${unlockedCount} ${unlockedCount === 1 ? "trophy" : "trophies"} unlocked` : "No unlocked trophies yet."}</h2>
+          {earnedCategories.length ? (
+            <ul className="sqc-trophy-summary-breakdown" aria-label="Earned trophies by source">
+              {earnedCategories.map((category) => <li key={category.label}>{category.count} {category.label}{category.count === 1 ? "" : "s"}</li>)}
+            </ul>
+          ) : null}
           <p>
             {unlockedCount
               ? "This is your unified Side Quest Chess reward shelf. Official Solo Coats of Arms and Official Multiplayer podiums are highlighted first; community and custom rewards still belong here."

@@ -1534,8 +1534,8 @@ test("standard and wide Trophy Cabinet keep the collection decision surface abov
   const collectionDesktopMedia = readCssBlock(css, css.indexOf("@media (min-width: 1380px) {"));
   const wideDesktopMedia = readCssBlock(css, css.indexOf("@media (min-width: 1680px)"));
 
-  assert.match(collectionDesktopMedia, /\.sqc-mobile-web\.desktop-trophy-cabinet\s+\.sqc-screen-emblem\.trophy\s*\{[^}]*min-height:\s*184px;/);
-  assert.match(collectionDesktopMedia, /\.sqc-mobile-web\.desktop-trophy-cabinet\s+\.sqc-desktop-trophy-intro\s*\{[^}]*min-height:\s*184px;/);
+  assert.match(collectionDesktopMedia, /\.sqc-mobile-web\.desktop-trophy-cabinet\s+\.sqc-screen-emblem\.trophy\s*\{[^}]*min-height:\s*146px;/);
+  assert.match(collectionDesktopMedia, /\.sqc-mobile-web\.desktop-trophy-cabinet\s+\.sqc-desktop-trophy-intro\s*\{[^}]*min-height:\s*146px;/);
   assert.match(collectionDesktopMedia, /\.sqc-mobile-web\.desktop-trophy-cabinet\.signed-out\s+\.sqc-trophy-sign-in\s*\{[^}]*grid-column:\s*1\s*\/\s*span\s*6;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;[^}]*grid-template-rows:\s*repeat\(3,\s*auto\);/);
   assert.match(collectionDesktopMedia, /\.sqc-mobile-web\.desktop-trophy-cabinet\.signed-out\s+\.sqc-trophy-collection-summary\s*\{[^}]*grid-column:\s*7\s*\/\s*-1;/);
   assert.match(collectionDesktopMedia, /\.sqc-mobile-web\.desktop-trophy-cabinet\.signed-out\s+\.sqc-trophy-sign-in\s+\.sqc-primary-action\s*\{[^}]*grid-column:\s*2;[^}]*grid-row:\s*1\s*\/\s*4;[^}]*max-width:\s*170px;[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--gold\);[^}]*font-size:\s*13px;[^}]*text-decoration:\s*underline;/);

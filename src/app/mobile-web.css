@@ -2198,19 +2198,19 @@ body::after {
 }
 
 .sqc-screen-emblem.trophy {
-  min-height: 206px;
+  min-height: 126px;
 }
 
 .sqc-screen-emblem.trophy .sqc-screen-emblem-glow {
-  width: 204px;
-  height: 220px;
+  width: 138px;
+  height: 148px;
   opacity: .92;
   transform: translateY(6px);
 }
 
 .sqc-screen-emblem.trophy .sqc-screen-emblem-image {
-  width: 164px;
-  height: 184px;
+  width: 108px;
+  height: 120px;
 }
 
 .sqc-panel.list {
@@ -2684,6 +2684,185 @@ body::after {
 
 .sqc-trophy-screen {
   gap: 8px;
+}
+
+.sqc-trophy-progress {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: clamp(14px, 2.2vw, 26px);
+  border: 1px solid rgba(245, 200, 106, .34);
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 85% 0%, rgba(245, 200, 106, .16), transparent 58%), rgba(14, 11, 9, .7);
+  color: var(--paper);
+}
+
+.sqc-trophy-progress-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+
+.sqc-trophy-progress-heading > div {
+  min-width: 0;
+}
+
+.sqc-trophy-progress-eyebrow {
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.sqc-trophy-progress-heading h2 {
+  margin: 4px 0;
+  font-family: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  font-size: clamp(25px, 2.5vw, 36px);
+  line-height: 1.1;
+}
+
+.sqc-trophy-progress-heading p,
+.sqc-trophy-progress-note {
+  margin: 0;
+  color: rgba(255, 247, 232, .72);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sqc-trophy-progress-number {
+  color: var(--gold);
+  font-size: clamp(28px, 4vw, 44px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.sqc-trophy-progress-number span {
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.sqc-trophy-progress progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 247, 232, .15);
+  color: var(--gold);
+  accent-color: var(--gold);
+  overflow: hidden;
+}
+
+.sqc-trophy-progress progress::-webkit-progress-bar { background: rgba(255, 247, 232, .15); }
+.sqc-trophy-progress progress::-webkit-progress-value { background: linear-gradient(90deg, #c99a45, #f5c86a); border-radius: 999px; }
+.sqc-trophy-progress progress::-moz-progress-bar { background: linear-gradient(90deg, #c99a45, #f5c86a); border-radius: 999px; }
+.sqc-trophy-progress .sqc-trophy-progress-meter { height: 12px; }
+
+.sqc-trophy-milestones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sqc-trophy-milestones li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgba(255, 247, 232, .14);
+  border-radius: 12px;
+  background: rgba(255, 247, 232, .04);
+}
+
+.sqc-trophy-milestones li[data-reached="true"] {
+  border-color: rgba(245, 200, 106, .44);
+  background: rgba(245, 200, 106, .11);
+}
+
+.sqc-trophy-milestones li > span {
+  display: grid;
+  flex: 0 0 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid rgba(255, 247, 232, .3);
+  border-radius: 50%;
+  color: var(--paper);
+  font-size: 15px;
+}
+
+.sqc-trophy-milestones li[data-reached="true"] > span {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.sqc-trophy-milestones li div {
+  display: grid;
+  gap: 3px;
+}
+
+.sqc-trophy-milestones strong,
+.sqc-trophy-progress-difficulties strong { font-size: 12px; }
+.sqc-trophy-milestones small { color: rgba(255, 247, 232, .72); font-size: 11px; }
+.sqc-trophy-milestones li[data-reached="true"] small { color: var(--gold); }
+
+@media (max-width: 420px) {
+  .sqc-trophy-milestones { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sqc-trophy-milestones li { flex-direction: column; align-items: flex-start; gap: 5px; padding: 8px; }
+  .sqc-trophy-milestones li > span { flex-basis: auto; width: 24px; height: 24px; }
+  .sqc-trophy-milestones strong { font-size: 11px; }
+}
+
+.sqc-trophy-progress-difficulties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 12px 18px;
+}
+
+.sqc-trophy-progress-difficulties > div { min-width: 0; display: grid; gap: 5px; }
+.sqc-trophy-progress-difficulties > div > div { display: flex; justify-content: space-between; gap: 5px; }
+.sqc-trophy-progress-difficulties span { color: var(--gold); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.sqc-trophy-featured {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(245, 200, 106, .18);
+}
+
+.sqc-trophy-featured > img { object-fit: contain; }
+.sqc-trophy-featured-copy { display: grid; min-width: 0; gap: 4px; }
+.sqc-trophy-featured-copy strong { font-family: ui-serif, Georgia, Cambria, "Times New Roman", serif; font-size: 19px; line-height: 1.15; }
+.sqc-trophy-featured-copy p { margin: 0; color: rgba(255, 247, 232, .72); font-size: 12px; line-height: 1.45; }
+.sqc-trophy-featured > .sqc-community-share-actions { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); }
+.sqc-trophy-featured .sqc-community-share-actions > small { grid-column: 1 / -1; }
+.sqc-trophy-featured .sqc-detail-quiet-button { min-height: 44px; border: 1px solid rgba(245, 200, 106, .27); border-radius: 999px; }
+
+.sqc-trophy-summary-breakdown {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sqc-trophy-summary-breakdown li {
+  padding: 6px 9px;
+  border-left: 2px solid rgba(245, 200, 106, .48);
+  border-radius: 3px;
+  background: rgba(245, 200, 106, .065);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .sqc-trophy-collection-workspace,
@@ -11499,18 +11678,18 @@ body::after {
 
   .sqc-mobile-web.desktop-trophy-cabinet .sqc-screen-emblem.trophy {
     grid-column: 1 / span 3;
-    min-height: 220px;
+    min-height: 146px;
     padding: 0;
   }
 
   .sqc-mobile-web.desktop-trophy-cabinet .sqc-screen-emblem.trophy .sqc-screen-emblem-glow {
-    width: 220px;
-    height: 236px;
+    width: 148px;
+    height: 158px;
   }
 
   .sqc-mobile-web.desktop-trophy-cabinet .sqc-screen-emblem.trophy .sqc-screen-emblem-image {
-    width: 176px;
-    height: 198px;
+    width: 114px;
+    height: 128px;
     filter: drop-shadow(0 24px 30px rgba(0, 0, 0, .45));
   }
 
@@ -11519,7 +11698,7 @@ body::after {
     display: grid;
     align-content: center;
     gap: 10px;
-    min-height: 220px;
+    min-height: 146px;
     padding-right: 90px;
   }
 
@@ -11535,7 +11714,7 @@ body::after {
     max-width: 860px;
     margin: 0;
     font-family: ui-serif, Georgia, Cambria, "Times New Roman", serif;
-    font-size: clamp(42px, 3.8vw, 58px);
+    font-size: clamp(34px, 3vw, 46px);
     line-height: 1;
     letter-spacing: -.04em;
     text-wrap: balance;
@@ -11556,6 +11735,19 @@ body::after {
     padding: 24px;
     border-radius: 24px;
     background: rgba(255, 247, 232, .065);
+  }
+
+  .sqc-mobile-web.desktop-trophy-cabinet .sqc-trophy-progress {
+    grid-column: 1 / -1;
+  }
+
+  .sqc-mobile-web.desktop-trophy-cabinet .sqc-trophy-featured {
+    grid-template-columns: 66px minmax(0, 1fr) max-content;
+  }
+
+  .sqc-mobile-web.desktop-trophy-cabinet .sqc-trophy-featured > .sqc-community-share-actions {
+    grid-column: auto;
+    grid-template-columns: repeat(2, max-content);
   }
 
   .sqc-mobile-web.desktop-trophy-cabinet .sqc-native-card .sqc-card-eyebrow,
@@ -12268,11 +12460,11 @@ body::after {
   }
 
   .sqc-mobile-web.desktop-trophy-cabinet .sqc-screen-emblem.trophy {
-    min-height: 184px;
+    min-height: 146px;
   }
 
   .sqc-mobile-web.desktop-trophy-cabinet .sqc-desktop-trophy-intro {
-    min-height: 184px;
+    min-height: 146px;
   }
 
   .sqc-mobile-web.desktop-trophy-cabinet.signed-out .sqc-trophy-sign-in {
