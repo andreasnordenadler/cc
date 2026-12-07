@@ -452,7 +452,7 @@ function DesktopAccountWorkspaceNav({ current }: { current: "account" | "setting
 
 function QuestOfTheWeek({ editorialWeek, headingId }: { editorialWeek: EditorialWeek | null; headingId: string }) {
   if (!editorialWeek) return null;
-  const { quest, weekStart, note } = editorialWeek;
+  const { quest, weekStart, note, preparation } = editorialWeek;
   return (
     <section className="sqc-home-editorial" aria-labelledby={headingId}>
       <Image src={toMobileAssetPath(quest.badgeIdentity.image) ?? mobileAsset.fallbackBadge} alt="" width={100} height={112} />
@@ -464,9 +464,13 @@ function QuestOfTheWeek({ editorialWeek, headingId }: { editorialWeek: Editorial
         {quest.id === "no-castle-club" ? <p>{quest.rules[0]}</p> : null}
         <p className="sqc-home-editorial-hint">{quest.openingHint}</p>
         <p className="sqc-home-editorial-note"><strong>Editorial note:</strong> {note}</p>
+        <p><strong>Before your game:</strong> {preparation}</p>
         <small>Week of <time dateTime={weekStart}>{weekStart}</time> (UTC) · From the official quest board</small>
       </div>
-      <Link href={`/challenges/${quest.id}`} className="sqc-home-editorial-link">View quest &amp; full rules <span aria-hidden="true">→</span></Link>
+      <div className="sqc-home-editorial-actions">
+        <Link href={`/challenges/${quest.id}`} className="sqc-home-editorial-link">View quest &amp; full rules <span aria-hidden="true">→</span></Link>
+        <Link href="/editorial" className="sqc-home-editorial-link">Explore the SQC editorial library <span aria-hidden="true">→</span></Link>
+      </div>
     </section>
   );
 }

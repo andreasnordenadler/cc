@@ -5461,7 +5461,7 @@ body::after {
 .sqc-home-editorial-copy .sqc-home-editorial-quest { color: var(--paper); font-size: 14px; }
 .sqc-home-editorial-hint { font-style: italic; }
 .sqc-home-editorial-copy small { color: var(--muted); font-size: 11px; line-height: 1.4; }
-.sqc-home-editorial-link { grid-column: 2; justify-self: start; }
+.sqc-home-editorial-actions { grid-column: 2; display: grid; justify-items: start; min-width: 0; }
 .sqc-home-quick-guide { display: grid; gap: 12px; margin: 18px 0 0; }
 .sqc-home-quick-guide h2,
 .sqc-home-quick-guide h3,
@@ -6249,7 +6249,7 @@ body::after {
   .sqc-home-editorial > img { width: 100px; height: 112px; }
   .sqc-home-editorial-copy h2 { font-size: 23px; }
   .sqc-home-editorial-copy p { font-size: 14px; }
-  .sqc-home-editorial-link { grid-column: 3; }
+  .sqc-home-editorial-actions { grid-column: 3; }
   .sqc-home-quick-guide { margin-top: 24px; }
   .sqc-home-quick-guide h2 { font-size: 23px; }
   .sqc-home-guide-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }

@@ -29,6 +29,7 @@ test("editorial rotates once per UTC week through real official quest objects", 
   assert.notEqual(getEditorialWeek(new Date("2026-12-06T23:59:59.999Z"))?.quest.id, current.quest.id);
   const seen = new Set<string>();
   const editorialNotes = new Set<string>();
+  const preparationTips = new Set<string>();
   for (let week = 0; week < 4; week++) {
     const editorial = getEditorialWeek(new Date(monday.getTime() + week * 7 * 86400000));
     assert.ok(editorial);
@@ -38,9 +39,13 @@ test("editorial rotates once per UTC week through real official quest objects", 
     assert.ok(editorial.note.length > 50);
     assert.notEqual(editorial.note, editorial.quest.openingHint);
     editorialNotes.add(editorial.note);
+    assert.ok(editorial.preparation.length > 50);
+    assert.notEqual(editorial.preparation, editorial.note);
+    preparationTips.add(editorial.preparation);
   }
   assert.equal(seen.size, 4);
   assert.equal(editorialNotes.size, 4);
+  assert.equal(preparationTips.size, 4);
   assert.equal(getEditorialWeek(new Date("2027-01-04T00:00:00.000Z"))?.quest.id, current.quest.id);
 });
 
@@ -61,7 +66,10 @@ test("desktop and mobile guest editorial displays the same official rule with a 
     assert.ok(section[0].includes(current.quest.openingHint));
     assert.ok(section[0].includes(current.note));
     assert.ok(section[0].includes("Editorial note:"));
+    assert.ok(section[0].includes(current.preparation));
+    assert.ok(section[0].includes("Before your game:"));
     assert.ok(section[0].includes(`href="/challenges/${current.quest.id}"`));
+    assert.ok(section[0].includes(`href="/editorial">Explore the SQC editorial library`));
     assert.ok(section[0].includes(`dateTime="${current.weekStart}"`));
   }
 });
