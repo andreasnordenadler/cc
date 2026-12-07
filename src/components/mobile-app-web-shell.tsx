@@ -450,7 +450,7 @@ function DesktopAccountWorkspaceNav({ current }: { current: "account" | "setting
 
 function QuestOfTheWeek({ editorialWeek, headingId }: { editorialWeek: EditorialWeek | null; headingId: string }) {
   if (!editorialWeek) return null;
-  const { quest, weekStart } = editorialWeek;
+  const { quest, weekStart, note } = editorialWeek;
   return (
     <section className="sqc-home-editorial" aria-labelledby={headingId}>
       <Image src={toMobileAssetPath(quest.badgeIdentity.image) ?? mobileAsset.fallbackBadge} alt="" width={100} height={112} />
@@ -461,9 +461,38 @@ function QuestOfTheWeek({ editorialWeek, headingId }: { editorialWeek: Editorial
         <p>{quest.objective}</p>
         {quest.id === "no-castle-club" ? <p>{quest.rules[0]}</p> : null}
         <p className="sqc-home-editorial-hint">{quest.openingHint}</p>
+        <p className="sqc-home-editorial-note"><strong>Editorial note:</strong> {note}</p>
         <small>Week of <time dateTime={weekStart}>{weekStart}</time> (UTC) · From the official quest board</small>
       </div>
       <Link href={`/challenges/${quest.id}`} className="sqc-home-editorial-link">View quest &amp; full rules <span aria-hidden="true">→</span></Link>
+    </section>
+  );
+}
+
+function HomeQuickGuide({ headingId }: { headingId: string }) {
+  return (
+    <section className="sqc-home-quick-guide" aria-labelledby={headingId}>
+      <header>
+        <p className="sqc-home-editorial-kicker">SQC Guide · AI-assisted</p>
+        <h2 id={headingId}>Three ways to begin</h2>
+      </header>
+      <div className="sqc-home-guide-grid">
+        <article>
+          <h3>How to earn your first shield</h3>
+          <p>Sign in and save your public Lichess or Chess.com username. Pick Any Game Counts before playing, finish a fresh public game, then check your latest game. Win, lose or draw — your shield is earned when proof passes.</p>
+          <Link className="sqc-home-guide-link" href={FIRST_REWARD_QUEST_HREF}>See the first quest <span aria-hidden="true">→</span></Link>
+        </article>
+        <article>
+          <h3>Challenge friends</h3>
+          <p>Choose quests and a time window for a Multiplayer Side Quest, then share the invite. Each player needs fresh, eligible public games. Bring friends; leave the collusion at home.</p>
+          <FullDocumentLink className="sqc-home-guide-link" href="/create-multiplayer-side-quest">Create a shared challenge <span aria-hidden="true">→</span></FullDocumentLink>
+        </article>
+        <article>
+          <h3>Create your own</h3>
+          <p>Choose the proof conditions for your own Side Quest. Sketch a draft in the builder, then sign in to save a playable quest. Your most peculiar chess idea can have real public-game proof.</p>
+          <Link className="sqc-home-guide-link" href="/create-custom-side-quest">Open the quest builder <span aria-hidden="true">→</span></Link>
+        </article>
+      </div>
     </section>
   );
 }
@@ -582,6 +611,8 @@ function DesktopGuestHome({ editorialWeek }: { editorialWeek: EditorialWeek | nu
           </div>
         </section>
       </div>
+
+      <HomeQuickGuide headingId="desktop-quick-guide-title" />
 
       <section className="sqc-desktop-coat-story" aria-labelledby="desktop-coats-title">
         <div>
@@ -809,6 +840,7 @@ export function GuestHome({
         {onSignIn ? <button type="button" className="sqc-primary-action" onClick={onSignIn}>Choose sign-in method</button> : <CurrentPageSignInLink className={liveHome ? "sqc-first-reward-link" : "sqc-primary-action"}>Choose sign-in method</CurrentPageSignInLink>}
       </section>
       {liveHome ? <QuestOfTheWeek editorialWeek={editorialWeek} headingId="mobile-editorial-title" /> : null}
+      {liveHome ? <HomeQuickGuide headingId="mobile-quick-guide-title" /> : null}
     </div>
   );
 }

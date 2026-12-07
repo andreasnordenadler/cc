@@ -28,14 +28,19 @@ test("editorial rotates once per UTC week through real official quest objects", 
   assert.deepEqual(getEditorialWeek(new Date("2026-12-13T23:59:59.999Z")), current);
   assert.notEqual(getEditorialWeek(new Date("2026-12-06T23:59:59.999Z"))?.quest.id, current.quest.id);
   const seen = new Set<string>();
+  const editorialNotes = new Set<string>();
   for (let week = 0; week < 4; week++) {
     const editorial = getEditorialWeek(new Date(monday.getTime() + week * 7 * 86400000));
     assert.ok(editorial);
     assert.strictEqual(editorial.quest, getChallengeById(editorial.quest.id));
     assert.notEqual(editorial.quest.id, "finish-any-game");
     seen.add(editorial.quest.id);
+    assert.ok(editorial.note.length > 50);
+    assert.notEqual(editorial.note, editorial.quest.openingHint);
+    editorialNotes.add(editorial.note);
   }
   assert.equal(seen.size, 4);
+  assert.equal(editorialNotes.size, 4);
   assert.equal(getEditorialWeek(new Date("2027-01-04T00:00:00.000Z"))?.quest.id, current.quest.id);
 });
 
@@ -54,8 +59,26 @@ test("desktop and mobile guest editorial displays the same official rule with a 
     assert.ok(section[0].includes(current.quest.title));
     assert.ok(section[0].includes(current.quest.objective));
     assert.ok(section[0].includes(current.quest.openingHint));
+    assert.ok(section[0].includes(current.note));
+    assert.ok(section[0].includes("Editorial note:"));
     assert.ok(section[0].includes(`href="/challenges/${current.quest.id}"`));
     assert.ok(section[0].includes(`dateTime="${current.weekStart}"`));
+  }
+});
+
+test("the compact AI-assisted guide links only to existing first quest and creation destinations", () => {
+  const html = renderToStaticMarkup(createElement(MobileAppWebShell, { activeTab: "home", signedIn: false }));
+  assert.equal((html.match(/SQC Guide · AI-assisted/g) ?? []).length, 2);
+  for (const id of ["mobile-quick-guide-title", "desktop-quick-guide-title"]) {
+    const guide = html.match(new RegExp(`<section class="sqc-home-quick-guide" aria-labelledby="${id}">.*?</section>`))?.[0];
+    assert.ok(guide);
+    assert.match(guide, /How to earn your first shield/);
+    assert.match(guide, /Pick Any Game Counts before playing/);
+    assert.match(guide, /href="\/challenges\/finish-any-game">See the first quest/);
+    assert.match(guide, /Challenge friends/);
+    assert.match(guide, /href="\/create-multiplayer-side-quest">Create a shared challenge/);
+    assert.match(guide, /Create your own/);
+    assert.match(guide, /href="\/create-custom-side-quest">Open the quest builder/);
   }
 });
 
