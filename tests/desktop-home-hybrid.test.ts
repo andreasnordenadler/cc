@@ -271,7 +271,7 @@ test("signed-in desktop home guides setup while retaining the existing app home"
   assert.match(html, /Let’s choose your first Side Quest/);
   assert.match(html, /aria-label="Getting started"/);
   assert.match(html, />Connect chess account<\/a>/);
-  assert.match(html, />Choose a Side Quest<\/a>/);
+  assert.match(html, />Choose Any Game Counts<\/a>/);
   assert.match(html, />Play and verify<\/strong>/);
   assert.match(html, /class="sqc-current-card/);
   assert.equal(html.match(/class="sqc-current-card/g)?.length, 1, "signed-in Home should render one interactive current-card subtree");
@@ -279,7 +279,7 @@ test("signed-in desktop home guides setup while retaining the existing app home"
   assert.equal(html.match(/class="sqc-desktop-sign-in" href="\/account"/g)?.length, 1, "signed-in desktop header exposes one dedicated account destination");
   assert.match(html, /class="sqc-desktop-home-only sqc-desktop-home-header-only"[\s\S]*class="sqc-desktop-header-shell"[\s\S]*<\/header><\/div><\/div><div class="sqc-desktop-signed-in sqc-responsive-signed-home">/);
   assert.match(html, /<nav class="sqc-desktop-dashboard-summary" aria-label="Quest log summary">/);
-  assert.match(html, /<a href="\/side-quests"><span>Solo focus<\/span><strong>Choose a quest<\/strong><small>Start your next public-game objective<\/small><\/a>/);
+  assert.match(html, /<a href="\/challenges\/finish-any-game"><span>Solo focus<\/span><strong>Choose a quest<\/strong><small>Start with Any Game Counts<\/small><\/a>/);
   assert.match(html, /<a href="\/multiplayer"><span>Shared tables<\/span><strong>0 active<\/strong><small>Join or host a Multiplayer Side Quest<\/small><\/a>/);
   assert.match(html, /<a href="\/trophy-cabinet"><span>Cabinet<\/span><strong>0 Coats of Arms<\/strong><small>0 proof receipts recorded<\/small><\/a>/);
   assert.match(css, /\.sqc-responsive-signed-home\s*\{[^}]*width:\s*min\(460px,\s*100%\)/, "signed-in Home content remains in the responsive mobile flow");
@@ -306,7 +306,7 @@ test("connected desktop users are not told to reconnect while choosing their fir
   assert.match(html, /Choose one quest, then play a new public game and return to verify it\./);
   assert.doesNotMatch(html, /Connect a public chess username, choose one quest/);
   assert.match(html, /<li class="done"><span>1<\/span><a href="\/settings#lichess-username">Connect chess account<\/a><\/li>/);
-  assert.match(html, /<li class="current"><span>2<\/span><a href="\/side-quests">Choose a Side Quest<\/a><\/li>/);
+  assert.match(html, /<li class="current"><span>2<\/span><a href="\/challenges\/finish-any-game">Choose Any Game Counts<\/a><\/li>/);
 });
 
 test("signed-in desktop Home keeps secondary actions compact and intentional", () => {

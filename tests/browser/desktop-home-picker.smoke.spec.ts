@@ -53,7 +53,8 @@ test("desktop Home turns the featured quest into a keyboard-ready launch board",
     const primary = page.locator(".sqc-desktop-featured-primary");
     const art = page.locator(".sqc-desktop-featured-art img");
     const copy = page.locator(".sqc-desktop-featured-copy");
-    const title = copy.getByRole("heading", { name: "Knights Before Coffee" });
+    const title = copy.getByRole("heading", { name: "Any Game Counts" });
+    await expect(primary).toHaveAttribute("href", "/challenges/finish-any-game");
     await expect.poll(async () => {
       const [primaryBox, artBox, copyBox] = await Promise.all([
         primary.boundingBox(),
@@ -173,7 +174,7 @@ test("desktop Home uses one side-by-side command deck while mobile keeps the ori
   await expect(commandDeck).toHaveCSS("display", "contents");
   await expect(ritual).toBeHidden();
   await expect(picker).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Sign in to continue." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Earn your first Coat of Arms." })).toBeVisible();
 });
 
 test("desktop Home ritual link reveals the complete section below sticky navigation", async ({ page }) => {
@@ -198,5 +199,5 @@ test("mobile Home retains the app composition without the desktop quest picker",
 
   await expect(page.locator(".sqc-app-only")).toBeVisible();
   await expect(page.locator(".sqc-desktop-quest-shelf")).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Sign in to continue." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Earn your first Coat of Arms." })).toBeVisible();
 });

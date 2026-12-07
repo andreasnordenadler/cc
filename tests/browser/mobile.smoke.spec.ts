@@ -19,7 +19,8 @@ test("mobile homepage matches the signed-out app hierarchy", async ({ page }) =>
   const response = await page.goto("/", { waitUntil: "domcontentloaded" });
   expect(response?.status()).toBeLessThan(400);
 
-  await expect(page.getByRole("heading", { name: "Sign in to continue." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Earn your first Coat of Arms." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start Any Game Counts" })).toHaveAttribute("href", "/challenges/finish-any-game");
   await expect(page.getByRole("link", { name: "Browse Solo Side Quests" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Browse Multiplayer Side Quests" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Choose sign-in method" })).toBeVisible();

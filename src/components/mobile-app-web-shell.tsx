@@ -8,6 +8,7 @@ import OfficialSoloLikeControl from "./official-solo-like-control";
 import { MobileSupportComposer, type MobileWebSupportMessage } from "./mobile-support-composer";
 import type { CommunityLikeSummary } from "@/lib/community-likes";
 import { CHALLENGES, type Challenge } from "@/lib/challenges";
+import { FIRST_REWARD_QUEST_HREF, FIRST_REWARD_QUEST_ID, getEditorialWeek, type EditorialWeek } from "@/lib/home-editorial";
 import type { MobileWebMultiplayerPreview, MobileWebMultiplayerResult, MobileWebOfficialWeek } from "@/lib/mobile-web-multiplayer";
 import type { MobileWebShellTheme } from "@/lib/mobile-web-theme";
 import { buildSoloProofHomeStatus, formatHomeTrophyMeta, type ActiveMultiplayerHomeRow } from "@/lib/mobile-web-home";
@@ -245,6 +246,7 @@ export default function MobileAppWebShell({
   } as CSSProperties;
 
   const showDesktopHome = activeTab === "home" && children == null && !modalPresentation && !immersivePresentation && !loadingPresentation;
+  const editorialWeek = showDesktopHome ? getEditorialWeek() : null;
   const showDesktopAccountWorkspace = desktopPresentation === "account" || desktopPresentation === "settings" || desktopPresentation === "support";
   const createDraftNavigation = desktopPresentation === "multiplayer-create";
 
@@ -335,7 +337,7 @@ export default function MobileAppWebShell({
                   proofReceiptCount={proofReceiptCount}
                 />
               ) : (
-                <GuestHome />
+                <GuestHome editorialWeek={editorialWeek} />
               )
             )}
           </section>
@@ -360,12 +362,13 @@ export default function MobileAppWebShell({
             trophyRows={trophyRows}
             completedSoloCount={completedSoloCount}
             proofReceiptCount={proofReceiptCount}
+            editorialWeek={editorialWeek}
           />
         </>
       ) : showDesktopHome ? (
         <div className="sqc-desktop-home-only">
           <DesktopHomeHeader signedIn={false} displayName={displayName} activeTab="home" />
-          <DesktopGuestHome />
+          <DesktopGuestHome editorialWeek={editorialWeek} />
         </div>
       ) : null}
     </main>
@@ -445,7 +448,27 @@ function DesktopAccountWorkspaceNav({ current }: { current: "account" | "setting
   );
 }
 
-function DesktopGuestHome() {
+function QuestOfTheWeek({ editorialWeek, headingId }: { editorialWeek: EditorialWeek | null; headingId: string }) {
+  if (!editorialWeek) return null;
+  const { quest, weekStart } = editorialWeek;
+  return (
+    <section className="sqc-home-editorial" aria-labelledby={headingId}>
+      <Image src={toMobileAssetPath(quest.badgeIdentity.image) ?? mobileAsset.fallbackBadge} alt="" width={100} height={112} />
+      <div className="sqc-home-editorial-copy">
+        <p className="sqc-home-editorial-kicker">SQC Editorial · AI-assisted</p>
+        <h2 id={headingId}>Quest of the Week</h2>
+        <p className="sqc-home-editorial-quest"><strong>{quest.title}</strong> · {quest.difficulty} · {quest.reward} points</p>
+        <p>{quest.objective}</p>
+        {quest.id === "no-castle-club" ? <p>{quest.rules[0]}</p> : null}
+        <p className="sqc-home-editorial-hint">{quest.openingHint}</p>
+        <small>Week of <time dateTime={weekStart}>{weekStart}</time> (UTC) · From the official quest board</small>
+      </div>
+      <Link href={`/challenges/${quest.id}`} className="sqc-home-editorial-link">View quest &amp; full rules <span aria-hidden="true">→</span></Link>
+    </section>
+  );
+}
+
+function DesktopGuestHome({ editorialWeek }: { editorialWeek: EditorialWeek | null }) {
   const featuredQuests = ["knights-before-coffee", "bishop-field-trip", "early-king-walk"]
     .map((id) => CHALLENGES.find((challenge) => challenge.id === id))
     .filter((challenge): challenge is Challenge => Boolean(challenge));
@@ -469,7 +492,7 @@ function DesktopGuestHome() {
       challenge: CHALLENGES.find((challenge) => challenge.id === "queen-never-heard-of-her"),
     },
   ].filter((path): path is { label: string; copy: string; cta: string; challenge: Challenge } => Boolean(path.challenge));
-  const recommended = featuredQuests[0];
+  const recommended = CHALLENGES.find((challenge) => challenge.id === FIRST_REWARD_QUEST_ID);
 
   return (
     <div className="sqc-desktop-guest">
@@ -478,18 +501,19 @@ function DesktopGuestHome() {
           <span className="sqc-desktop-eyebrow">Chess, with optional nonsense</span>
           <h1 id="desktop-home-title">Your next chess game needs a terrible side plot.</h1>
           <p>
-            Pick one ridiculous rule, then play a normal public game on Lichess or Chess.com. Side Quest Chess handles the paperwork and awards unnecessary heraldry if your bad idea survives inspection.
+            Pick one ridiculous rule, then play a normal public game on Lichess or Chess.com. Or start with one normal finished game, win, lose or draw, and earn your first Coat of Arms. The paperwork goblin is ready.
           </p>
           <div className="sqc-desktop-hero-actions">
-            <Link href="/side-quests" className="sqc-desktop-primary">Choose your bad idea</Link>
-            <a href="#how-it-works" className="sqc-desktop-secondary">Inspect the ritual</a>
+            <Link href={FIRST_REWARD_QUEST_HREF} className="sqc-desktop-primary">Start Any Game Counts</Link>
+            <Link href="/side-quests" className="sqc-desktop-secondary">Choose your bad idea</Link>
+            <a href="#how-it-works" className="sqc-desktop-ritual-link">Inspect the ritual</a>
           </div>
           <p className="sqc-desktop-trust">No chess-site password. No special game mode. One public game and an unreasonable amount of heraldry.</p>
         </div>
         {recommended ? (
           <div className="sqc-desktop-featured-quest">
             <Link href={`/challenges/${recommended.id}`} className="sqc-desktop-featured-primary">
-              <span className="sqc-desktop-quest-kicker">A sensible first mistake</span>
+              <span className="sqc-desktop-quest-kicker">Your first Coat of Arms</span>
               <div className="sqc-desktop-featured-art" aria-hidden="true">
                 <Image src={toMobileAssetPath(recommended.badgeIdentity.image) ?? mobileAsset.fallbackBadge} alt="" width={224} height={250} priority />
               </div>
@@ -497,7 +521,7 @@ function DesktopGuestHome() {
                 <span className="sqc-desktop-difficulty">{recommended.difficulty}</span>
                 <h2>{recommended.title}</h2>
                 <p>{recommended.objective}</p>
-                <strong>Commit to this mistake <span aria-hidden="true">→</span></strong>
+                <strong>One finished public game · {recommended.reward} points <span aria-hidden="true">→</span></strong>
               </div>
             </Link>
             <nav className="sqc-desktop-featured-alternatives" aria-label="More recommended Solo Side Quests">
@@ -512,6 +536,8 @@ function DesktopGuestHome() {
           </div>
         ) : null}
       </section>
+
+      <QuestOfTheWeek editorialWeek={editorialWeek} headingId="desktop-editorial-title" />
 
       <div className="sqc-desktop-command-deck">
         <section id="how-it-works" className="sqc-desktop-loop" aria-labelledby="desktop-loop-title">
@@ -623,6 +649,7 @@ function DesktopSignedInHome({
   trophyRows,
   completedSoloCount,
   proofReceiptCount,
+  editorialWeek,
 }: {
   latestGameVisibility?: LatestGameVisibility | null;
   displayName?: string | null;
@@ -633,11 +660,13 @@ function DesktopSignedInHome({
   trophyRows: TrophyRow[];
   completedSoloCount: number;
   proofReceiptCount: number;
+  editorialWeek: EditorialWeek | null;
 }) {
   const hasActiveSolo = Boolean(activeSolo?.title ?? activeSoloTitle);
   const hasVerifiedSolo = completedSoloCount > 0
     || Boolean(activeSolo?.completed || activeSolo?.verifiedAt);
   const hasChosenSolo = hasActiveSolo || hasVerifiedSolo || proofReceiptCount > 0;
+  const firstQuest = !hasChosenSolo;
   const hasVisibleProof = proofReceiptCount > 0
     || Boolean(activeSolo?.proofHref);
   const activeSoloHasVisibleProof = Boolean(activeSolo?.proofHref);
@@ -691,7 +720,7 @@ function DesktopSignedInHome({
         {!setupComplete ? (
           <ol className="sqc-desktop-onboarding-progress" aria-label="Getting started">
             <li className={hasChessAccount ? "done" : "current"}><span>1</span><Link href="/settings#lichess-username">Connect chess account</Link></li>
-            <li className={hasChosenSolo ? "done" : hasChessAccount ? "current" : ""}><span>2</span><Link href="/side-quests">Choose a Side Quest</Link></li>
+            <li className={hasChosenSolo ? "done" : hasChessAccount ? "current" : ""}><span>2</span><Link href={firstQuest ? FIRST_REWARD_QUEST_HREF : "/side-quests"}>{firstQuest ? "Choose Any Game Counts" : "Choose a Side Quest"}</Link></li>
             <li className={hasVerifiedSolo ? "done" : hasChessAccount && hasActiveSolo ? "current" : ""}><span>3</span><strong>Play and verify</strong></li>
           </ol>
         ) : (
@@ -699,10 +728,10 @@ function DesktopSignedInHome({
         )}
       </section>
       <nav className="sqc-desktop-dashboard-summary" aria-label="Quest log summary">
-        <Link href={activeSolo?.href ?? "/side-quests"}>
+        <Link href={activeSolo?.href ?? (firstQuest ? FIRST_REWARD_QUEST_HREF : "/side-quests")}>
           <span>Solo focus</span>
           <strong>{activeSolo?.completed ? "Proof complete" : hasActiveSolo ? "In progress" : "Choose a quest"}</strong>
-          <small>{activeSolo?.title ?? activeSoloTitle ?? "Start your next public-game objective"}</small>
+          <small>{activeSolo?.title ?? activeSoloTitle ?? (firstQuest ? "Start with Any Game Counts" : "Start your next public-game objective")}</small>
         </Link>
         <Link href="/multiplayer">
           <span>Shared tables</span>
@@ -727,6 +756,7 @@ function DesktopSignedInHome({
           proofReceiptCount={proofReceiptCount}
         />
       </div>
+      <QuestOfTheWeek editorialWeek={editorialWeek} headingId="dashboard-editorial-title" />
       <footer className="sqc-desktop-footer">
         <span>{completedSteps}/3 setup steps complete</span>
         <nav aria-label="Footer">
@@ -742,29 +772,43 @@ export function GuestHome({
   onBrowseSolo,
   onBrowseMultiplayer,
   onSignIn,
+  editorialWeek = null,
 }: {
   onBrowseSolo?: () => void;
   onBrowseMultiplayer?: () => void;
   onSignIn?: () => void;
+  editorialWeek?: EditorialWeek | null;
 } = {}) {
+  // The offline error screen supplies local callbacks and must stay offline.
+  const liveHome = !onBrowseSolo && !onBrowseMultiplayer && !onSignIn;
   return (
     <div className="sqc-fresh-shell">
-      <div className="sqc-fresh-guest-coat-wrap" aria-hidden="true">
-        <Image className="sqc-fresh-guest-coat-glow" alt="" src={mobileAsset.coatGlow} width={166} height={176} priority />
-        <Image className="sqc-fresh-guest-coat" alt="" src={mobileAsset.coat} width={132} height={148} priority />
+      <div className={`sqc-fresh-guest-coat-wrap${liveHome ? " first-reward" : ""}`} aria-hidden="true">
+        <Image className="sqc-fresh-guest-coat-glow" alt="" src={liveHome ? getChallengeGlowPath(FIRST_REWARD_QUEST_ID) ?? mobileAsset.coatGlow : mobileAsset.coatGlow} width={166} height={176} priority />
+        <Image className="sqc-fresh-guest-coat" alt="" src={liveHome ? mobileAsset.fallbackBadge : mobileAsset.coat} width={132} height={148} priority />
       </div>
-      <section className="sqc-fresh-panel-centered" aria-label="Side Quest Chess introduction">
-        <h2>Sign in to continue.</h2>
-        <p>
+      <section className={`sqc-fresh-panel-centered${liveHome ? " sqc-first-reward-intro" : ""}`} aria-label="Side Quest Chess introduction">
+        {liveHome ? (
+          <>
+            <h2>Earn your first Coat of Arms.</h2>
+            <p>Pick the quest, finish a fresh public game on Lichess or Chess.com, then check its proof. Win, lose or draw — suspiciously reasonable rules.</p>
+            <Link href={FIRST_REWARD_QUEST_HREF} className="sqc-primary-action">Start Any Game Counts</Link>
+            <Link href="/challenges/knights-before-coffee" className="sqc-first-reward-link">Feeling heroic? Try Knights Before Coffee.</Link>
+          </>
+        ) : <>
+          <h2>Sign in to continue.</h2>
+          <p>
           Chess, but with stupidly hard side quests — solo or multiplayer. Browse the live boards first;
           sign in when you want Side Quest Chess to save progress, verify proof, or join a table.
-        </p>
+          </p>
+        </>}
         <div className="sqc-action-pair">
           {onBrowseSolo ? <button type="button" className="sqc-secondary-action" onClick={onBrowseSolo}>Browse Solo Side Quests</button> : <Link href="/side-quests" className="sqc-secondary-action">Browse Solo Side Quests</Link>}
           {onBrowseMultiplayer ? <button type="button" className="sqc-secondary-action" onClick={onBrowseMultiplayer}>Browse Multiplayer Side Quests</button> : <Link href="/multiplayer" className="sqc-secondary-action">Browse Multiplayer Side Quests</Link>}
         </div>
-        {onSignIn ? <button type="button" className="sqc-primary-action" onClick={onSignIn}>Choose sign-in method</button> : <CurrentPageSignInLink className="sqc-primary-action">Choose sign-in method</CurrentPageSignInLink>}
+        {onSignIn ? <button type="button" className="sqc-primary-action" onClick={onSignIn}>Choose sign-in method</button> : <CurrentPageSignInLink className={liveHome ? "sqc-first-reward-link" : "sqc-primary-action"}>Choose sign-in method</CurrentPageSignInLink>}
       </section>
+      {liveHome ? <QuestOfTheWeek editorialWeek={editorialWeek} headingId="mobile-editorial-title" /> : null}
     </div>
   );
 }
@@ -792,6 +836,7 @@ export function SignedInHome({
 }) {
   const activeTitle = activeSolo?.title ?? activeSoloTitle ?? null;
   const hasActiveSolo = Boolean(activeTitle);
+  const firstQuest = !hasActiveSolo && completedSoloCount === 0 && proofReceiptCount === 0;
 
   return (
     <div className="sqc-stack">
@@ -824,17 +869,18 @@ export function SignedInHome({
           {!activeSolo?.badgeImage ? <MobileAssetMark className="sqc-current-mark" image={mobileAsset.coat} glow={mobileAsset.coatGlow} size={82} glowSize={104} /> : null}
           <div>
             <p className="sqc-pill">Active Solo Side Quest</p>
-            <h2>{activeTitle ?? "Choose a Solo Side Quest"}</h2>
+            <h2>{activeTitle ?? (firstQuest ? "Earn your first Coat of Arms" : "Choose a Solo Side Quest")}</h2>
             {activeSolo ? (
               <ActiveSoloDetail activeSolo={activeSolo} />
             ) : (
-              <p>{hasActiveSolo ? "Play a new public game on Lichess or Chess.com, then come back for automatic proof." : "Choose a Side Quest, play on Lichess or Chess.com, then come back for automatic proof."}</p>
+              <p>{hasActiveSolo ? "Play a new public game on Lichess or Chess.com, then come back for automatic proof." : firstQuest ? "Pick Any Game Counts, play a fresh public game on Lichess or Chess.com, then check your proof. Win, lose or draw." : "Choose a Side Quest, play on Lichess or Chess.com, then come back for automatic proof."}</p>
             )}
           </div>
         </div>
         {activeSolo?.completed && activeSolo.proofHref ? (
           <Link href={activeSolo.proofHref} className="sqc-primary-action full">View victory proof</Link>
         ) : null}
+        {firstQuest ? <Link href={FIRST_REWARD_QUEST_HREF} className="sqc-primary-action full">Start Any Game Counts</Link> : null}
         <Link href="/side-quests" className="sqc-secondary-action full">{hasActiveSolo ? "Explore More Solo Side Quests" : "Explore Solo Side Quests"}</Link>
       </section>
 
