@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Geist, Geist_Mono } from "next/font/google";
 import AnalyticsTracker from "@/components/analytics/analytics-tracker";
+import PublicTrafficAnalytics from "@/components/analytics/public-traffic-analytics";
 import "./globals.css";
 import "./mobile-web.css";
 
@@ -105,6 +106,7 @@ export default function RootLayout({
         <body>
           <Suspense fallback={null}>
             <AnalyticsTracker />
+            <PublicTrafficAnalytics />
           </Suspense>
           {children}
         </body>

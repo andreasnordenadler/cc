@@ -86,7 +86,7 @@ export function PrivacyPageView({ signedIn, displayName }: { signedIn: boolean; 
             <div>
               <h3>Product analytics and technical information</h3>
               <p>Side Quest Chess records limited first-party product events, such as page views, profile saves, quest starts and outcomes, community browsing actions, the relevant path or quest/game identifier, event time, source, and a coarse device category inferred from the browser user agent. For signed-in users, compact event totals and a limited recent-event history are stored with the account. Anonymous events are written to application logs and are not attached to a Side Quest Chess account.</p>
-              <p>The current application does not include a third-party advertising or behavioral-analytics SDK. Standard hosting, security, and request logs may still be created by the services that operate Side Quest Chess.</p>
+              <p>The public website uses cookie-free Vercel Web Analytics to report aggregate traffic on selected public pages viewed while signed out. Account pages, invitations and private proof links are excluded. We do not send account identifiers, query strings, or custom events to this traffic counter. The application does not include a third-party advertising or cross-site behavioral tracking SDK. Standard hosting, security, and request logs may still be created by the services that operate Side Quest Chess.</p>
             </div>
           </div>
         </section>
