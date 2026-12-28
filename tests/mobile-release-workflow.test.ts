@@ -45,7 +45,7 @@ test("mobile release dependencies resolve newly disclosed uuid and tar vulnerabi
   assert.deepEqual(resolvedVersions(lockfile, "tar"), []);
   assert.match(snapshotFor(/^  jayson@[^\n]*:\n/m), /^      uuid: 11\.1\.1$/m);
   assert.doesNotMatch(snapshotFor(/^  xcode@4\.0\.0:\n/m), /^      uuid:/m);
-  assert.doesNotMatch(snapshotFor(/^  '@expo\/cli@58\.1\.23[^\n]*':\n/m), /^      tar:/m);
+  assert.doesNotMatch(snapshotFor(/^  '@expo\/cli@58\.1\.27[^\n]*':\n/m), /^      tar:/m);
 });
 
 test("mobile release audit patches available fixes and narrowly accepts only Metro image parser advisories", () => {

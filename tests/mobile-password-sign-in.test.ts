@@ -10,9 +10,9 @@ test("mobile release declares Babel runtime required by the production auth bund
   assert.match(mobilePackage.dependencies?.["@babel/runtime"] ?? "", /^\^?7\./);
 });
 
-test("App Review repair uses a new iOS build number instead of resubmitting rejected build 4", () => {
+test("App Review repair uses a new iOS build number instead of resubmitting rejected build 6", () => {
   assert.equal(mobileAppConfig.expo.version, "0.1.349");
-  assert.equal(mobileAppConfig.expo.ios.buildNumber, "6");
+  assert.equal(mobileAppConfig.expo.ios.buildNumber, "7");
   const easConfig = JSON.parse(readFileSync(new URL("../apps/mobile/eas.json", import.meta.url), "utf8"));
   assert.equal(easConfig.build["ios-app-review"].autoIncrement, false);
 });
