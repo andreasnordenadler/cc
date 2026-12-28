@@ -52,6 +52,7 @@ import { createMobileAccountStartupCoordinator } from "./src/account/mobileAccou
 import { createAccountSoloStartConfirmation } from "./src/account/accountSoloStartConfirmation";
 import { clerkPublishableKey, clerkTokenCache, isClerkMobileAuthConfigured } from "./src/auth/clerk";
 import { shouldExposeAppleSignIn } from "./src/auth/appleSignInReadiness";
+import { createAuthAttemptGuard } from "./src/auth/authAttemptGuard";
 import { completeAppleOAuth, completeAppleSignIn } from "./src/auth/completeAppleSignIn";
 import { startNativeAppleSignIn } from "./src/auth/startNativeAppleSignIn";
 import { isFacebookSignInEnabled } from "./src/auth/isFacebookSignInEnabled";
@@ -1393,7 +1394,8 @@ function ClerkMobileShell() {
     signUpLoaded,
   });
 
-  const startSocialSignIn = useCallback(async (strategy: "oauth_google" | "oauth_facebook") => {
+  const [authAttempts] = useState(createAuthAttemptGuard);
+  const startSocialSignIn = useCallback((strategy: "oauth_google" | "oauth_facebook") => authAttempts.social(async () => {
     try {
       const result = await startSSOFlow({
         strategy,
@@ -1404,14 +1406,11 @@ function ClerkMobileShell() {
     } catch (caught) {
       Alert.alert("Sign-in error", socialSignInErrorMessage(caught));
     }
-  }, [startSSOFlow]);
+  }), [authAttempts, startSSOFlow]);
 
   const startGoogleSignIn = useCallback(() => startSocialSignIn("oauth_google"), [startSocialSignIn]);
   const startFacebookSignIn = useCallback(() => startSocialSignIn("oauth_facebook"), [startSocialSignIn]);
-  const appleSignInPending = useRef(false);
-  const startAppleSignIn = useCallback(async () => {
-    if (appleSignInPending.current) return;
-    appleSignInPending.current = true;
+  const startAppleSignIn = useCallback(() => authAttempts.social(async () => {
     // Attempt-local and memory-only; no provider payload, identifiers or telemetry.
     const appleDiagnostics: AppleAuthDiagnostic[] = [];
     const reportAppleDiagnostic = (event: AppleAuthDiagnostic) => {
@@ -1448,10 +1447,8 @@ function ClerkMobileShell() {
     } catch (caught) {
       if (isAppleSignInCancellation(caught)) return;
       Alert.alert("Sign-in error", `${socialSignInErrorMessage(caught)}\n\n${appleAuthSupportReference(appleDiagnostics)}`);
-    } finally {
-      appleSignInPending.current = false;
     }
-  }, [setSignInActive, setSignUpActive, signIn, signInLoaded, signUp, signUpLoaded, startSSOFlow]);
+  }), [authAttempts, setSignInActive, setSignUpActive, signIn, signInLoaded, signUp, signUpLoaded, startSSOFlow]);
 
   const startPasswordSignIn = useCallback(async ({ identifier, password }: { identifier: string; password: string }) => {
     if (!signInLoaded) throw new Error("Sign-in is still loading. Try again in a moment.");
@@ -1549,17 +1546,17 @@ function ClerkMobileShell() {
       startGoogleSignIn,
       startFacebookSignIn: facebookSignInEnabled ? startFacebookSignIn : undefined,
       startAppleSignIn: appleSignInReady ? startAppleSignIn : undefined,
-      startPasswordSignIn,
-      completePasswordSignInSecondFactor,
-      startPasswordSignUp,
-      attemptPasswordSignUpVerification,
-      startPasswordReset,
-      verifyPasswordResetCode,
-      completePasswordReset,
+      startPasswordSignIn: authAttempts.form(startPasswordSignIn),
+      completePasswordSignInSecondFactor: authAttempts.form(completePasswordSignInSecondFactor),
+      startPasswordSignUp: authAttempts.form(startPasswordSignUp),
+      attemptPasswordSignUpVerification: authAttempts.form(attemptPasswordSignUpVerification),
+      startPasswordReset: authAttempts.form(startPasswordReset),
+      verifyPasswordResetCode: authAttempts.form(verifyPasswordResetCode),
+      completePasswordReset: authAttempts.form(completePasswordReset),
       signOut,
       signedInLabel,
     }),
-    [appleSignInReady, attemptPasswordSignUpVerification, completePasswordReset, completePasswordSignInSecondFactor, getToken, isLoaded, isSignedIn, signOut, signedInLabel, startAppleSignIn, startFacebookSignIn, startGoogleSignIn, startPasswordReset, startPasswordSignIn, startPasswordSignUp, verifyPasswordResetCode],
+    [appleSignInReady, attemptPasswordSignUpVerification, authAttempts, completePasswordReset, completePasswordSignInSecondFactor, getToken, isLoaded, isSignedIn, signOut, signedInLabel, startAppleSignIn, startFacebookSignIn, startGoogleSignIn, startPasswordReset, startPasswordSignIn, startPasswordSignUp, verifyPasswordResetCode],
   );
 
   const sessionKey = isLoaded && isSignedIn && sessionId ? sessionId : "signed-out";
