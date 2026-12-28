@@ -91,7 +91,9 @@ test("Apple sign-in reports an activatable session that cannot be activated", as
   const appSource = readRepoFile("apps/mobile/App.tsx");
   assert.match(appSource, /if \(!signInLoaded \|\| !signUpLoaded\)/);
   assert.match(appSource, /await runAppleSignInWithOAuthFallback\(\{/);
-  assert.match(appSource, /completeNative:\s*completeAppleSignIn/);
+  assert.match(appSource, /completeNative:\s*\(result\) => completeAppleSignIn\(result, transferOptions\)/);
+  assert.match(appSource, /completeOAuth:\s*\(result\) => completeAppleOAuth\(result, transferOptions\)/);
+  assert.match(appSource, /nonce: Crypto\.randomUUID\(\)/);
   assert.match(appSource, /strategy:\s*"oauth_apple"/);
   assert.match(appSource, /if \(isAppleSignInCancellation\(caught\)\) return;/);
   assert.match(appSource, /Alert\.alert\("Sign-in error", socialSignInErrorMessage\(caught\)\)/);

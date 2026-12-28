@@ -52,7 +52,7 @@ import { createMobileAccountStartupCoordinator } from "./src/account/mobileAccou
 import { createAccountSoloStartConfirmation } from "./src/account/accountSoloStartConfirmation";
 import { clerkPublishableKey, clerkTokenCache, isClerkMobileAuthConfigured } from "./src/auth/clerk";
 import { shouldExposeAppleSignIn } from "./src/auth/appleSignInReadiness";
-import { completeAppleSignIn } from "./src/auth/completeAppleSignIn";
+import { completeAppleOAuth, completeAppleSignIn } from "./src/auth/completeAppleSignIn";
 import { startNativeAppleSignIn } from "./src/auth/startNativeAppleSignIn";
 import { isFacebookSignInEnabled } from "./src/auth/isFacebookSignInEnabled";
 import { completeSocialSignIn, socialSignInErrorMessage } from "./src/auth/completeSocialSignIn";
@@ -1408,7 +1408,10 @@ function ClerkMobileShell() {
 
   const startGoogleSignIn = useCallback(() => startSocialSignIn("oauth_google"), [startSocialSignIn]);
   const startFacebookSignIn = useCallback(() => startSocialSignIn("oauth_facebook"), [startSocialSignIn]);
+  const appleSignInPending = useRef(false);
   const startAppleSignIn = useCallback(async () => {
+    if (appleSignInPending.current) return;
+    appleSignInPending.current = true;
     // Attempt-local and memory-only; no provider payload, identifiers or telemetry.
     const appleDiagnostics: AppleAuthDiagnostic[] = [];
     const reportAppleDiagnostic = (event: AppleAuthDiagnostic) => {
@@ -1419,6 +1422,7 @@ function ClerkMobileShell() {
       if (!signInLoaded || !signUpLoaded) {
         throw new Error("Sign-in is still loading. Try again in a moment.");
       }
+      const transferOptions = { randomUUID: Crypto.randomUUID, onDiagnostic: reportAppleDiagnostic };
       await runAppleSignInWithOAuthFallback({
         startNative: () => startNativeAppleSignIn({
           requestCredential: () => AppleAuthentication.signInAsync({
@@ -1433,17 +1437,19 @@ function ClerkMobileShell() {
           setActive: setSignInActive ?? setSignUpActive,
           onDiagnostic: reportAppleDiagnostic,
         }),
-        completeNative: completeAppleSignIn,
+        completeNative: (result) => completeAppleSignIn(result, transferOptions),
         startOAuth: () => startSSOFlow({
           strategy: "oauth_apple",
           redirectUrl: mobileOAuthRedirectUrl,
         }),
-        completeOAuth: completeSocialSignIn,
+        completeOAuth: (result) => completeAppleOAuth(result, transferOptions),
         onDiagnostic: reportAppleDiagnostic,
       });
     } catch (caught) {
       if (isAppleSignInCancellation(caught)) return;
       Alert.alert("Sign-in error", `${socialSignInErrorMessage(caught)}\n\n${appleAuthSupportReference(appleDiagnostics)}`);
+    } finally {
+      appleSignInPending.current = false;
     }
   }, [setSignInActive, setSignUpActive, signIn, signInLoaded, signUp, signUpLoaded, startSSOFlow]);
 

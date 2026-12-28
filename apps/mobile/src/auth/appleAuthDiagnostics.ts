@@ -63,7 +63,8 @@ export function appleAuthSupportReference(events: readonly unknown[]): string {
     const safe = appleAuthResourceDiagnostic(event.stage as AppleAuthStage, event);
     const parts = [event.stage, event.outcome];
     if (safe.status) parts.push(safe.status);
-    if (safe.verification) parts.push(safe.verification);
+    const verification = status(event.verification);
+    if (verification) parts.push(verification);
     if (safe.missingFields?.length) parts.push(`missing=${safe.missingFields.join(",")}`);
     if (safe.unverifiedFields?.length) parts.push(`unverified=${safe.unverifiedFields.join(",")}`);
     if (typeof event.sessionCreated === "boolean") parts.push(`session=${event.sessionCreated ? "yes" : "no"}`);
