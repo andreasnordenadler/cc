@@ -1,6 +1,14 @@
 import type { AppleSignUp } from "./completeAppleSignIn";
 import { appleAuthResourceDiagnostic, appleAuthStep, reportAppleAuth, type AppleAuthReporter } from "./appleAuthDiagnostics";
 
+// Only the platform sheet can signal this condition. A Clerk exchange or
+// activation error must not be reinterpreted as a missing native credential.
+export class AppleCredentialUnavailable extends Error {
+  constructor(readonly original: unknown) {
+    super("Apple did not provide a native sign-in credential.");
+  }
+}
+
 type AppleCredential = { identityToken?: unknown };
 type ClerkSignInResult = {
   createdSessionId?: unknown;
@@ -28,7 +36,18 @@ export async function startNativeAppleSignIn({
   requestCredential, createSignIn, createSignUp, setActive, onDiagnostic,
 }: NativeAppleSignInParams): Promise<NativeAppleSignInResult> {
   // Preserve Apple's cancellation/error object; diagnostics never receive it.
-  const credential = await appleAuthStep("apple_credential", requestCredential, onDiagnostic);
+  let credential: AppleCredential;
+  try {
+    credential = await appleAuthStep("apple_credential", requestCredential, onDiagnostic);
+  } catch (error) {
+    // Closing iOS's Apple Account prompt can return UNKNOWN. Never treat
+    // this as consent to start a second authorization automatically.
+    if (error && typeof error === "object" && "code" in error && !("errors" in error) &&
+        (error.code === "ERR_REQUEST_UNKNOWN" || error.code === "ERR_REQUEST_NOT_HANDLED")) {
+      throw new AppleCredentialUnavailable(error);
+    }
+    throw error;
+  }
   if (typeof credential.identityToken !== "string" || credential.identityToken.trim().length === 0) {
     throw new Error("No identity token received from Apple Sign-In.");
   }

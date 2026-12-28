@@ -1129,6 +1129,8 @@ type AccountUpdatedCallback = () => void | MobileAccountResponse | null | Promis
 type PasswordSignUpResult = { status: "complete" } | { status: "verification_required"; identifier: string };
 type PasswordSignInResult = { status: "complete" } | { status: "needs_second_factor" };
 
+type StartAppleSignIn = (options?: { browserOnly?: boolean; onCredentialUnavailable?: () => void }) => Promise<void>;
+
 type MobileAuthBridge = {
   configured: boolean;
   isLoaded: boolean;
@@ -1136,7 +1138,7 @@ type MobileAuthBridge = {
   getSessionToken: () => Promise<string | null>;
   startGoogleSignIn?: () => Promise<void>;
   startFacebookSignIn?: () => Promise<void>;
-  startAppleSignIn?: () => Promise<void>;
+  startAppleSignIn?: StartAppleSignIn;
   startPasswordSignIn?: (credentials: { identifier: string; password: string }) => Promise<PasswordSignInResult>;
   completePasswordSignInSecondFactor?: (params: { code: string }) => Promise<void>;
   startPasswordSignUp?: (credentials: { identifier: string; password: string }) => Promise<PasswordSignUpResult>;
@@ -1410,7 +1412,7 @@ function ClerkMobileShell() {
 
   const startGoogleSignIn = useCallback(() => startSocialSignIn("oauth_google"), [startSocialSignIn]);
   const startFacebookSignIn = useCallback(() => startSocialSignIn("oauth_facebook"), [startSocialSignIn]);
-  const startAppleSignIn = useCallback(() => authAttempts.social(async () => {
+  const startAppleSignIn = useCallback<StartAppleSignIn>((options) => authAttempts.social(async () => {
     // Attempt-local and memory-only; no provider payload, identifiers or telemetry.
     const appleDiagnostics: AppleAuthDiagnostic[] = [];
     const reportAppleDiagnostic = (event: AppleAuthDiagnostic) => {
@@ -1423,6 +1425,8 @@ function ClerkMobileShell() {
       }
       const transferOptions = { randomUUID: Crypto.randomUUID, redirectUrl: mobileOAuthRedirectUrl, onDiagnostic: reportAppleDiagnostic };
       await runAppleSignInWithOAuthFallback({
+        browserOnly: options?.browserOnly,
+        onCredentialUnavailable: options?.onCredentialUnavailable,
         startNative: () => startNativeAppleSignIn({
           requestCredential: () => AppleAuthentication.signInAsync({
             requestedScopes: [
@@ -6815,15 +6819,28 @@ function SocialSignInButtonContent({ provider, label, textStyle }: { provider: "
   );
 }
 
-function NativeAppleSignInButton({ onPress }: { onPress: () => Promise<void> }) {
+function NativeAppleSignInButton({ onPress }: { onPress: StartAppleSignIn }) {
+  const [offerBrowser, setOfferBrowser] = useState(false);
   return (
-    <AppleAuthentication.AppleAuthenticationButton
-      buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
-      cornerRadius={24}
-      style={styles.appleAuthenticationButton}
-      onPress={() => void onPress()}
-    />
+    <>
+      <AppleAuthentication.AppleAuthenticationButton
+        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
+        cornerRadius={24}
+        style={styles.appleAuthenticationButton}
+        onPress={() => void onPress({ onCredentialUnavailable: () => setOfferBrowser(true) })}
+      />
+      {offerBrowser ? (
+        <View style={styles.authLightweightCopy}>
+          <Text accessibilityLiveRegion="polite" style={compactStyles.accountInfoText}>
+            Sign in to your Apple Account in Settings, or use Apple in your browser.
+          </Text>
+          <Pressable accessibilityRole="button" style={styles.secondaryButtonWide} onPress={() => void onPress({ browserOnly: true })}>
+            <Text style={styles.secondaryButtonText}>Continue with Apple in browser</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </>
   );
 }
 
