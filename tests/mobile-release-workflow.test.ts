@@ -54,8 +54,8 @@ test("mobile release audit patches available fixes and narrowly accepts only Met
   const lockfile = readRepoFile("pnpm-lock.yaml");
   const releaseScript = readRepoFile("scripts/mobile-release.mjs");
 
-  assert.equal(packageJson.dependencies.next, "16.4.1");
-  assert.equal(packageJson.devDependencies["eslint-config-next"], "16.4.1");
+  assert.equal(packageJson.dependencies.next, "16.4.6");
+  assert.equal(packageJson.devDependencies["eslint-config-next"], "16.4.6");
   assert.match(workspace, /^  '@xmldom\/xmldom@>=0\.7\.0 <0\.8\.15': "0\.8\.15"$/m);
   assert.match(workspace, /^  '@xmldom\/xmldom@>=0\.9\.0 <0\.9\.12': "0\.9\.12"$/m);
   assert.match(workspace, /^  js-yaml@>=3\.0\.0 <3\.15\.2: "3\.15\.2"$/m);
