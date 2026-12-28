@@ -43,7 +43,8 @@ export function reportAppleAuth(reporter: AppleAuthReporter | undefined, event: 
 const errorCodes = new Set(["ERR_REQUEST_CANCELED", "ERR_REQUEST_FAILED", "ERR_REQUEST_NOT_HANDLED", "ERR_REQUEST_NOT_INTERACTIVE", "ERR_REQUEST_UNKNOWN", "authorization_invalid", "network_error", "api_response_error", "form_identifier_not_found", "form_password_incorrect", "form_param_missing", "form_param_nil", "form_param_format_invalid", "form_username_invalid_character", "form_username_taken", "external_account_exists", "oauth_access_denied", "oauth_token_invalid", "oauth_token_expired", "session_exists", "too_many_requests"]);
 export function appleAuthFailureDiagnostic(stage: AppleAuthStage, error: unknown): AppleAuthDiagnostic {
   const top = record(error);
-  const candidates = [top, ...(Array.isArray(top.errors) ? top.errors.slice(0, 5).map(record) : [])];
+  const nested = Array.isArray(top.errors) ? top.errors.slice(0, 5).map(record) : [];
+  const candidates = top.code === "api_response_error" ? [...nested, top] : [top, ...nested];
   const code = candidates.map((entry) => entry.code).find((value): value is string => typeof value === "string" && errorCodes.has(value));
   return { stage, outcome: "failed", code: code ?? "unknown" };
 }

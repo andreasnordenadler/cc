@@ -66,14 +66,19 @@ export async function completeAppleSignIn(
 
 export async function completeAppleOAuth(
   result: AppleSignInCompletion & {
-    authSessionResult?: { type: string } | null;
+    authSessionResult?: { type: string; url?: string } | null;
     signIn?: { createdSessionId?: unknown; firstFactorVerification?: { status?: unknown } | null };
   },
-  options: AppleTransferOptions,
+  options: AppleTransferOptions & { redirectUrl: string },
 ): Promise<"complete" | "canceled"> {
   const type = result.authSessionResult?.type;
   if (type === "cancel" || type === "dismiss") return "canceled";
-  if (type !== "success") throw new Error("Apple sign-in did not return a successful callback.");
+  // useSSO also returns shared resources after a success without a URL,
+  // before it has reloaded the sign-in. Never consume that stale state.
+  const url = result.authSessionResult?.url;
+  if (type !== "success" || !url || url.split(/[?#]/, 1)[0] !== options.redirectUrl) {
+    throw new Error("Apple sign-in did not return the expected callback.");
+  }
 
   // useSSO also returns a shared sign-up resource for returning users.
   // Only a successful transferable callback owns the pending sign-up.

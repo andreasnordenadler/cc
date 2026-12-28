@@ -27,6 +27,12 @@ export function isAppleSignInCancellation(value: unknown): boolean {
 }
 
 function isAuthorizationInvalidRecord(value: unknown): boolean {
+  // ClerkAPIResponseError puts the API code on each leaf and a generic
+  // code on the wrapper. Only a specific, unmixed 403 can start a new flow.
+  if (isRecord(value) && value.code === "api_response_error") {
+    return value.status === 403 && Array.isArray(value.errors) && value.errors.length > 0 &&
+      value.errors.every((entry) => isRecord(entry) && entry.code === "authorization_invalid" && !("errors" in entry));
+  }
   const records = errorRecords(value);
   const explicitCodes = records
     .filter((record) => Object.prototype.hasOwnProperty.call(record, "code"))

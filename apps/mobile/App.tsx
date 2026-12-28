@@ -1421,7 +1421,7 @@ function ClerkMobileShell() {
       if (!signInLoaded || !signUpLoaded) {
         throw new Error("Sign-in is still loading. Try again in a moment.");
       }
-      const transferOptions = { randomUUID: Crypto.randomUUID, onDiagnostic: reportAppleDiagnostic };
+      const transferOptions = { randomUUID: Crypto.randomUUID, redirectUrl: mobileOAuthRedirectUrl, onDiagnostic: reportAppleDiagnostic };
       await runAppleSignInWithOAuthFallback({
         startNative: () => startNativeAppleSignIn({
           requestCredential: () => AppleAuthentication.signInAsync({

@@ -7,6 +7,9 @@ import { runAppleSignInWithOAuthFallback } from "../apps/mobile/src/auth/runAppl
 import { startNativeAppleSignIn } from "../apps/mobile/src/auth/startNativeAppleSignIn";
 
 const randomUUID = () => "1f6b2c68-4f97-4532-a449-a62fc10ab4ca";
+const redirectUrl = "sidequestchess://sso-callback";
+const oauthOptions = { randomUUID, redirectUrl };
+const callback = { type: "success", url: redirectUrl + "?rotating_token_nonce=fixture" };
 const transferable = { createdSessionId: null, firstFactorVerification: { status: "transferable" } };
 const noBrowser = async (): Promise<never> => { throw new Error("unexpected browser sign-in"); };
 
@@ -27,7 +30,7 @@ function pendingSignUp(overrides: Partial<AppleSignUp> = {}): AppleSignUp {
 test("fresh native Apple sign-up completes the transferred username requirement, activates, then loads the account", async () => {
   const events: AppleAuthDiagnostic[] = [];
   const calls: string[] = [];
-  const options = { randomUUID, onDiagnostic: (event: AppleAuthDiagnostic) => events.push(event) };
+  const options = { ...oauthOptions, onDiagnostic: (event: AppleAuthDiagnostic) => events.push(event) };
   const flow = await runAppleSignInWithOAuthFallback({
     startNative: () => startNativeAppleSignIn({
       requestCredential: async () => ({ identityToken: "test-token", email: "private@privaterelay.appleid.com", fullName: null }),
@@ -92,11 +95,11 @@ test("Apple browser fallback finishes its own successful transfer without reusin
     startNative: async () => { throw { errors: [{ code: "authorization_invalid" }] }; },
     completeNative: completeAppleSignIn,
     startOAuth: async () => ({
-      authSessionResult: { type: "success" },
+      authSessionResult: callback,
       signIn: transferable, signUp: pendingSignUp(), createdSessionId: null,
       setActive: async ({ session }: { session: string }) => { calls.push(session); },
     }),
-    completeOAuth: (value) => completeAppleOAuth(value, { randomUUID }),
+    completeOAuth: (value) => completeAppleOAuth(value, oauthOptions),
   });
   assert.equal(result, "oauth");
   assert.deepEqual(calls, ["session-new"]);
@@ -109,10 +112,13 @@ test("dismissed, failed and unrelated callbacks never resume a stale Clerk sign-
     createdSessionId: null, setActive: async () => { callbacks.push("active"); },
   };
   for (const type of ["cancel", "dismiss"]) {
-    assert.equal(await completeAppleOAuth({ ...pending, authSessionResult: { type } }, { randomUUID }), "canceled");
+    assert.equal(await completeAppleOAuth({ ...pending, authSessionResult: { type } }, oauthOptions), "canceled");
   }
-  await assert.rejects(completeAppleOAuth({ ...pending, authSessionResult: { type: "error" } }, { randomUUID }));
-  await assert.rejects(completeAppleOAuth({ ...pending, authSessionResult: { type: "success" }, signIn: {} }, { randomUUID }));
+  await assert.rejects(completeAppleOAuth({ ...pending, authSessionResult: { type: "error" } }, oauthOptions));
+  await assert.rejects(completeAppleOAuth({ ...pending, authSessionResult: callback, signIn: {} }, oauthOptions));
+  for (const url of [undefined, "", "sidequestchess://sso-callback-other", "https://example.org/sso-callback"]) {
+    await assert.rejects(completeAppleOAuth({ ...pending, authSessionResult: { type: "success", url } }, oauthOptions), /expected callback/);
+  }
   assert.deepEqual(callbacks, []);
 });
 
@@ -173,10 +179,10 @@ test("returning browser callbacks cannot activate a stale sign-up session", asyn
   const result = {
     signIn: { createdSessionId: "returning" },
     signUp: { createdSessionId: "stale" },
-    authSessionResult: { type: "success" },
+    authSessionResult: callback,
     setActive: async ({ session }: { session: string }) => { calls.push(session); },
   };
-  await assert.rejects(completeAppleOAuth({ ...result, createdSessionId: "stale" }, { randomUUID }), /unrelated/);
-  await completeAppleOAuth({ ...result, createdSessionId: "returning" }, { randomUUID });
+  await assert.rejects(completeAppleOAuth({ ...result, createdSessionId: "stale" }, oauthOptions), /unrelated/);
+  await completeAppleOAuth({ ...result, createdSessionId: "returning" }, oauthOptions);
   assert.deepEqual(calls, ["returning"]);
 });
