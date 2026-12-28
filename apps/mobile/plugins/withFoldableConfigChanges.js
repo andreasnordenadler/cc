@@ -1,6 +1,4 @@
-import configPlugins from "expo/config-plugins";
-
-const { AndroidConfig, withAndroidManifest } = configPlugins;
+import { AndroidConfig, withAndroidManifest } from "expo/config-plugins";
 
 export function addSmallestScreenSize(manifest) {
   const activity = AndroidConfig.Manifest.getMainActivityOrThrow(manifest);

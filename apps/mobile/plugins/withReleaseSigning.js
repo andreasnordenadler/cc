@@ -1,6 +1,4 @@
-import configPlugins from "expo/config-plugins";
-
-const { withAppBuildGradle } = configPlugins;
+import { withAppBuildGradle } from "expo/config-plugins";
 
 const marker = "// SQC release signing: preserve the existing local signing and EAS credential-injection contract.";
 const signingInputs = `${marker}
