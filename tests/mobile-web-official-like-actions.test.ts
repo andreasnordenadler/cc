@@ -79,11 +79,11 @@ test("official Solo like control disables repeated submissions and sends only th
 test("shared like controls synchronize canonical props and honor a target-wide pending state", async () => {
   const source = await readFile(new URL("../src/components/official-solo-like-control.tsx", import.meta.url), "utf8");
 
-  assert.match(source, /useEffect\(\(\) => \{\s*setLiked\(initiallyLiked\);\s*setCount\(initialCount\);\s*\}, \[initialCount, initiallyLiked\]\)/);
+  assert.match(source, /if \(previousSummary\.initialCount !== initialCount \|\| previousSummary\.initiallyLiked !== initiallyLiked\) \{\s*setPreviousSummary\(\{ initialCount, initiallyLiked \}\);\s*setLiked\(initiallyLiked\);\s*setCount\(initialCount\);\s*\}/);
   assert.match(source, /if \(busy \|\| externallyBusy\) return/);
   assert.match(source, /disabled=\{busy \|\| externallyBusy\}/);
   assert.match(source, /onMutationSettled\?\.\(\)/);
-  assert.match(source, /latestStateGeneration\.current = stateGeneration/);
+  assert.match(source, /useLayoutEffect\(\(\) => \{\s*latestStateGeneration\.current = stateGeneration;\s*\}, \[stateGeneration\]\)/);
   assert.match(source, /if \(mutationGeneration === latestStateGeneration\.current\) \{/);
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 type OfficialSoloLikeControlProps = {
   targetType?: "solo" | "multiplayer";
@@ -35,15 +35,20 @@ export default function OfficialSoloLikeControl({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const latestStateGeneration = useRef(stateGeneration);
-  latestStateGeneration.current = stateGeneration;
+  useLayoutEffect(() => {
+    latestStateGeneration.current = stateGeneration;
+  }, [stateGeneration]);
+
+  const [previousSummary, setPreviousSummary] = useState({ initialCount, initiallyLiked });
+  if (previousSummary.initialCount !== initialCount || previousSummary.initiallyLiked !== initiallyLiked) {
+    setPreviousSummary({ initialCount, initiallyLiked });
+    setLiked(initiallyLiked);
+    setCount(initialCount);
+  }
+
   const countLabel = `${count} like${count === 1 ? "" : "s"}`;
   const actionLabel = signedIn ? (liked ? "Unlike" : "Like") : "Sign in to like";
   const className = `sqc-like-pill${liked ? " liked" : ""}${busy ? " busy" : ""}`;
-
-  useEffect(() => {
-    setLiked(initiallyLiked);
-    setCount(initialCount);
-  }, [initialCount, initiallyLiked]);
 
   if (!signedIn) {
     return (

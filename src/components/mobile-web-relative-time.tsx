@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+const subscribeToHydration = () => () => {};
 
 type MobileWebRelativeTimeProps = {
   value?: string | null;
@@ -8,13 +10,12 @@ type MobileWebRelativeTimeProps = {
 };
 
 export function MobileWebRelativeTime({ value, fallback }: MobileWebRelativeTimeProps) {
-  const [label, setLabel] = useState(fallback);
-
-  useEffect(() => {
-    setLabel(formatRelativeDateTime(value, fallback));
-  }, [fallback, value]);
-
-  return <time dateTime={value ?? undefined} suppressHydrationWarning>{label}</time>;
+  const label = useSyncExternalStore(
+    subscribeToHydration,
+    () => formatRelativeDateTime(value, fallback),
+    () => fallback,
+  );
+  return <time dateTime={value ?? undefined}>{label}</time>;
 }
 
 function formatRelativeDateTime(value: string | null | undefined, fallback: string) {
