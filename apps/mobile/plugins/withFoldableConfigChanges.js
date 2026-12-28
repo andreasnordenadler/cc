@@ -1,6 +1,8 @@
-const { AndroidConfig, withAndroidManifest } = require("expo/config-plugins");
+import configPlugins from "expo/config-plugins";
 
-function addSmallestScreenSize(manifest) {
+const { AndroidConfig, withAndroidManifest } = configPlugins;
+
+export function addSmallestScreenSize(manifest) {
   const activity = AndroidConfig.Manifest.getMainActivityOrThrow(manifest);
   const key = "android:configChanges";
   const changes = activity.$[key] || "";
@@ -14,11 +16,9 @@ function addSmallestScreenSize(manifest) {
   return manifest;
 }
 
-module.exports = function withFoldableConfigChanges(config) {
+export default function withFoldableConfigChanges(config) {
   return withAndroidManifest(config, (config) => {
     config.modResults = addSmallestScreenSize(config.modResults);
     return config;
   });
-};
-
-module.exports.addSmallestScreenSize = addSmallestScreenSize;
+}

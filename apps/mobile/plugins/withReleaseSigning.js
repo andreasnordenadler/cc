@@ -1,4 +1,6 @@
-const { withAppBuildGradle } = require("expo/config-plugins");
+import configPlugins from "expo/config-plugins";
+
+const { withAppBuildGradle } = configPlugins;
 
 const marker = "// SQC release signing: preserve the existing local signing and EAS credential-injection contract.";
 const signingInputs = `${marker}
@@ -41,7 +43,7 @@ function replaceExactlyOnce(source, pattern, replacement, description) {
   return source.replace(pattern, replacement);
 }
 
-function applyReleaseSigning(source) {
+export function applyReleaseSigning(source) {
   if (source.includes(marker)) {
     // Repeated prebuild is a no-op, but never silently accept an incomplete
     // generated guard or a release fallback to the debug key.
@@ -66,11 +68,10 @@ function applyReleaseSigning(source) {
   return next;
 }
 
-module.exports = function withReleaseSigning(config) {
+export default function withReleaseSigning(config) {
   return withAppBuildGradle(config, (config) => {
     if (config.modResults.language !== "groovy") throw new Error("Unsupported Android build.gradle language for existing SQC release signing");
     config.modResults.contents = applyReleaseSigning(config.modResults.contents);
     return config;
   });
-};
-module.exports.applyReleaseSigning = applyReleaseSigning;
+}

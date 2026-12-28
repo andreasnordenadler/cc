@@ -58,7 +58,7 @@ test("native earlier official results modal moves screen-reader focus to its clo
   assert.match(component, /const officialWeekCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     component,
-    /const officialWeekModalAccessibility = createModalAccessibilityController\(\{[\s\S]*dismiss: closeOfficialWeek,[\s\S]*getInitialFocusTarget: \(\) => officialWeekCloseButtonRef\.current,[\s\S]*findNodeHandle,[\s\S]*setAccessibilityFocus: AccessibilityInfo\.setAccessibilityFocus,[\s\S]*\}\);/,
+    /const officialWeekModalAccessibility = \{\s*dismiss: closeOfficialWeek,\s*focusInitial: \(\) => focusModalCloseButton\(officialWeekCloseButtonRef\.current\),\s*\};/,
   );
   assert.match(
     modal,

@@ -26,7 +26,7 @@ test("accessibility escape uses the Custom Solo creator discard guard", async ()
 
   assert.match(
     screen,
-    /const customBuilderModalAccessibility = createModalAccessibilityController\(\{[\s\S]*dismiss: closeCustomBuilder,[\s\S]*\}\);/,
+    /const customBuilderModalAccessibility = \{\s*dismiss: closeCustomBuilder,/,
   );
   assert.match(
     screen,
@@ -48,7 +48,7 @@ test("native Custom Solo creator modal moves screen-reader focus to its close bu
   assert.match(screen, /const customBuilderCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     screen,
-    /const customBuilderModalAccessibility = createModalAccessibilityController\(\{[\s\S]*getInitialFocusTarget: \(\) => customBuilderCloseButtonRef\.current,[\s\S]*findNodeHandle,[\s\S]*setAccessibilityFocus: AccessibilityInfo\.setAccessibilityFocus,[\s\S]*\}\);/,
+    /const customBuilderModalAccessibility = \{\s*dismiss: closeCustomBuilder,\s*focusInitial: \(\) => focusModalCloseButton\(customBuilderCloseButtonRef\.current\),\s*\};/,
   );
   assert.match(
     screen,

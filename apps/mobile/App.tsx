@@ -1743,10 +1743,13 @@ function MobileShell({ authBridge }: { authBridge: MobileAuthBridge }) {
     }
   }, [authBridge.isSignedIn, refreshActiveHomeProof, refreshBoardAndAccount, shell.account, shell.activeTab, shell.bootstrap]);
 
+  if (shell.activeTab !== "home" && shell.refreshFeedback !== null) {
+    setShell((current) => current.refreshFeedback === null ? current : { ...current, refreshFeedback: null });
+  }
+
   useEffect(() => {
     if (shell.activeTab === "home") return;
     homeProofRefreshCoordinator.leaveHome();
-    setShell((current) => current.refreshFeedback === null ? current : { ...current, refreshFeedback: null });
   }, [homeProofRefreshCoordinator, shell.activeTab]);
 
   useEffect(() => {
@@ -2282,7 +2285,7 @@ function TodayDashboard({
       multiplayerPointsAwarded,
       extraCompletedCount: Math.max(0, newlyCompleted.length - 1),
     });
-  }, [bootstrap.challenges]);
+  }, [bootstrap.challenges, setCelebrationUnlock]);
 
   useEffect(() => {
     if (!signedIn) {
@@ -2735,6 +2738,11 @@ function TodayDashboard({
   );
 }
 
+function focusModalCloseButton(target: PressableRef | null) {
+  const nodeHandle = findNodeHandle(target);
+  if (nodeHandle !== null) AccessibilityInfo.setAccessibilityFocus(nodeHandle);
+}
+
 function JoinedMultiplayerQuestModal({
   visible,
   quest,
@@ -2834,12 +2842,10 @@ function JoinedMultiplayerQuestModal({
     if (nodeHandle !== null) AccessibilityInfo.setAccessibilityFocus(nodeHandle);
   }
 
-  const selectedRuleQuestAccessibility = createModalAccessibilityController({
+  const selectedRuleQuestAccessibility = {
     dismiss: closeSelectedRuleQuest,
-    getInitialFocusTarget: () => selectedRuleQuestCloseButtonRef.current,
-    findNodeHandle,
-    setAccessibilityFocus: AccessibilityInfo.setAccessibilityFocus,
-  });
+    focusInitial: () => focusModalCloseButton(selectedRuleQuestCloseButtonRef.current),
+  };
 
   const metaParts = quest.copy.split(" · ");
   const joinClosed = quest.status === "Finished" || quest.timeLeftLabel === "Final" || metaParts.includes("Final");
@@ -3472,7 +3478,7 @@ function CurrentSideQuestDetailModal({
   const closeButtonRef = useRef<PressableRef>(null);
   const activeCoatLightboxCloseRef = useRef<PressableRef>(null);
   const activeQuest = signedIn.activeQuest;
-  const proofFeedbackSession = useMemo(createModalProofFeedbackSession, []);
+  const proofFeedbackSession = useMemo(() => createModalProofFeedbackSession(), []);
   useLayoutEffect(() => {
     if (visible && activeQuest?.id) proofFeedbackSession.open();
     return () => proofFeedbackSession.close();
@@ -5186,6 +5192,16 @@ function QuestCatalogPreview({ title, imageSource, status, description, conditio
   );
 }
 
+function useFilteredPageLimit(pageSize: number, filters: readonly (string | boolean | null)[]) {
+  const [previousFilters, setPreviousFilters] = useState(filters);
+  const [limit, setLimit] = useState(pageSize);
+  if (filters.length !== previousFilters.length || filters.some((value, index) => value !== previousFilters[index])) {
+    setPreviousFilters(filters);
+    setLimit(pageSize);
+  }
+  return [limit, setLimit] as const;
+}
+
 function QuestBoardDashboard({
   bootstrap,
   selectedChallenge,
@@ -5296,7 +5312,9 @@ function QuestBoardDashboard({
   const [communityCreatorFilter, setCommunityCreatorFilter] = useState<string | null>(null);
   const [communityFilter, setCommunityFilter] = useState<CommunityBrowseFilter>("all");
   const [communitySort, setCommunitySort] = useState<CommunityBrowseSort>("popular");
-  const [communityBrowseLimit, setCommunityBrowseLimit] = useState(10);
+  const [communityBrowseLimit, setCommunityBrowseLimit] = useFilteredPageLimit(10, [
+    communitySearch, communityCreatorFilter, communityFilter, communitySort, sideQuestCatalogTab,
+  ]);
   const [customLibraryFilter, setCustomLibraryFilter] = useState<CustomLibraryFilter>("all");
   const [customPublishVisibility, setCustomPublishVisibility] = useCustomBuilderField<"private" | "public">("private", customSavePhase);
   const [communityReportOpen, setCommunityReportOpen] = useState(false);
@@ -5519,12 +5537,10 @@ function QuestBoardDashboard({
     ]);
   }
 
-  const customBuilderModalAccessibility = createModalAccessibilityController({
+  const customBuilderModalAccessibility = {
     dismiss: closeCustomBuilder,
-    getInitialFocusTarget: () => customBuilderCloseButtonRef.current,
-    findNodeHandle,
-    setAccessibilityFocus: AccessibilityInfo.setAccessibilityFocus,
-  });
+    focusInitial: () => focusModalCloseButton(customBuilderCloseButtonRef.current),
+  };
 
   function leaveCustomBuilder(next: () => void) {
     if (customSavePhase.current !== "idle") return;
@@ -5807,10 +5823,6 @@ function QuestBoardDashboard({
       Alert.alert("Could not start custom Side Quest", caught instanceof Error ? caught.message : "Try again in a moment.");
     }
   }
-
-  useEffect(() => {
-    setCommunityBrowseLimit(10);
-  }, [communitySearch, communityCreatorFilter, communityFilter, communitySort, sideQuestCatalogTab]);
 
   useEffect(() => {
     if (!pendingSideQuestCatalogIntent) return;
@@ -8266,12 +8278,10 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     setOfficialWeekId(null);
   }
 
-  const officialWeekModalAccessibility = createModalAccessibilityController({
+  const officialWeekModalAccessibility = {
     dismiss: closeOfficialWeek,
-    getInitialFocusTarget: () => officialWeekCloseButtonRef.current,
-    findNodeHandle,
-    setAccessibilityFocus: AccessibilityInfo.setAccessibilityFocus,
-  });
+    focusInitial: () => focusModalCloseButton(officialWeekCloseButtonRef.current),
+  };
 
   const [publicMultiplayerId, setPublicMultiplayerId] = useState<string | null>(null);
   const publicMultiplayerQuest = signedInAccount
@@ -8282,7 +8292,7 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
   const [multiplayerHostFilter, setMultiplayerHostFilter] = useState<string | null>(null);
   const [multiplayerCommunityFilter, setMultiplayerCommunityFilter] = useState<MultiplayerCommunityFilter>("open");
   const [multiplayerCommunitySort, setMultiplayerCommunitySort] = useState<MultiplayerCommunitySort>("closing");
-  const [createOpen, setCreateOpen] = useState(() => Boolean(pendingCreateOpenToken));
+  const [createOpen, setCreateOpen] = useState(false);
   const [inviteKey, setInviteKey] = useState("");
   const [multiplayerReportQuest, setMultiplayerReportQuest] = useState<MobileGroupQuestSummary | null>(null);
   const [multiplayerLikeBusyId, setMultiplayerLikeBusyId] = useState<string | null>(null);
@@ -8302,8 +8312,10 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
   const [createQuestIds, setCreateQuestIds] = useState<string[]>(() => defaultCreateQuestIds);
   const [createQuestSourceTab, setCreateQuestSourceTab] = useState<MultiplayerQuestChoiceSource>("official");
   const [createQuestSearch, setCreateQuestSearch] = useState("");
-  const [createQuestListLimit, setCreateQuestListLimit] = useState(MULTIPLAYER_CREATE_LIST_PAGE_SIZE);
   const [createShowSelectedOnly, setCreateShowSelectedOnly] = useState(false);
+  const [createQuestListLimit, setCreateQuestListLimit] = useFilteredPageLimit(MULTIPLAYER_CREATE_LIST_PAGE_SIZE, [
+    createQuestSearch, createQuestSourceTab, createShowSelectedOnly,
+  ]);
   const [createQuestSelectionError, setCreateQuestSelectionError] = useState<string | null>(null);
   const lastHandledPendingCreateTokenRef = useRef(0);
   const createBuilderCloseButtonRef = useRef<PressableRef>(null);
@@ -8341,26 +8353,20 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     || createQuestIds.join("|") !== defaultCreateQuestIds.join("|");
 
   useEffect(() => {
-    setCreateQuestListLimit(MULTIPLAYER_CREATE_LIST_PAGE_SIZE);
-  }, [createQuestSearch, createQuestSourceTab, createShowSelectedOnly]);
-
-  useEffect(() => {
     if (!pendingCreateOpenToken) return;
     if (lastHandledPendingCreateTokenRef.current === pendingCreateOpenToken) return;
-    setMultiplayerCatalogTab("community");
-    if (pendingCreateQuestId && createQuestChoices.some((choice) => choice.id === pendingCreateQuestId)) {
-      setCreateQuestIds((current) => [pendingCreateQuestId, ...current.filter((id) => id !== pendingCreateQuestId)].slice(0, 4));
-      const selectedQuest = createQuestChoices.find((choice) => choice.id === pendingCreateQuestId);
-      if (selectedQuest) {
-        setCreateQuestSourceTab(selectedQuest.source);
-        setCreateName((current) => current.trim() ? current : `Multiplayer: ${selectedQuest.title}`.slice(0, 80));
-      }
-    }
     return scheduleMultiplayerCreateOpen({
       pendingToken: pendingCreateOpenToken ?? 0,
       handledToken: lastHandledPendingCreateTokenRef.current,
       delayMs: Platform.OS === "android" ? 50 : 0,
       onOpen: (token) => {
+        setMultiplayerCatalogTab("community");
+        const selectedQuest = pendingCreateQuestId && createQuestChoices.find((choice) => choice.id === pendingCreateQuestId);
+        if (selectedQuest) {
+          setCreateQuestIds((current) => [selectedQuest.id, ...current.filter((id) => id !== selectedQuest.id)].slice(0, 4));
+          setCreateQuestSourceTab(selectedQuest.source);
+          setCreateName((current) => current.trim() ? current : `Multiplayer: ${selectedQuest.title}`.slice(0, 80));
+        }
         lastHandledPendingCreateTokenRef.current = token;
         setCreateOpen(true);
       },
@@ -8547,12 +8553,10 @@ function MultiplayerSideQuestsScreen({ bootstrap, account, authBridge, onSelectT
     ]);
   }
 
-  const createBuilderModalAccessibility = createModalAccessibilityController({
+  const createBuilderModalAccessibility = {
     dismiss: closeCreateBuilder,
-    getInitialFocusTarget: () => createBuilderCloseButtonRef.current,
-    findNodeHandle,
-    setAccessibilityFocus: AccessibilityInfo.setAccessibilityFocus,
-  });
+    focusInitial: () => focusModalCloseButton(createBuilderCloseButtonRef.current),
+  };
 
   function toggleCreateQuestId(questId: string) {
     if (createQuestIds.includes(questId)) {
@@ -9570,7 +9574,7 @@ function SoloAccountPendingPanel({ authPending, onRetry, onOpenAccount }: { auth
 }
 
 function useAccountSoloStartConfirmation(targetId: string | null, accountActiveQuest: MobileAccountState["activeQuest"], eligible: boolean, isSessionCurrent?: () => boolean) {
-  const controller = useMemo(createAccountSoloStartConfirmation, []);
+  const controller = useMemo(() => createAccountSoloStartConfirmation(), []);
   const activeId = accountActiveQuest && !accountActiveQuest.completed ? accountActiveQuest.id : null;
   const activeStartedAt = activeId ? accountActiveQuest?.startedAt ?? null : null;
   useLayoutEffect(() => {

@@ -23,6 +23,14 @@ async function readMultiplayerRuleQuestModalSource() {
   };
 }
 
+test("native modal focus targets the mounted close button only when it has a node handle", async () => {
+  const source = await readFile(new URL("../apps/mobile/App.tsx", import.meta.url), "utf8");
+  assert.match(
+    source,
+    /function focusModalCloseButton\(target: PressableRef \| null\) \{\s*const nodeHandle = findNodeHandle\(target\);\s*if \(nodeHandle !== null\) AccessibilityInfo\.setAccessibilityFocus\(nodeHandle\);\s*\}/,
+  );
+});
+
 test("native Multiplayer Side Quest rules modal contains screen-reader navigation", async () => {
   const { modal } = await readMultiplayerRuleQuestModalSource();
 
@@ -41,7 +49,7 @@ test("accessibility escape closes the native Multiplayer Side Quest rules modal"
   );
   assert.match(
     component,
-    /const selectedRuleQuestAccessibility = createModalAccessibilityController\(\{\s*dismiss: closeSelectedRuleQuest,/,
+    /const selectedRuleQuestAccessibility = \{\s*dismiss: closeSelectedRuleQuest,/,
   );
   assert.match(
     modal,
@@ -63,7 +71,7 @@ test("native Multiplayer Side Quest rules modal moves screen-reader focus to its
   assert.match(component, /const selectedRuleQuestCloseButtonRef = useRef<PressableRef>\(null\)/);
   assert.match(
     component,
-    /const selectedRuleQuestAccessibility = createModalAccessibilityController\(\{[\s\S]*getInitialFocusTarget: \(\) => selectedRuleQuestCloseButtonRef\.current,[\s\S]*findNodeHandle,[\s\S]*setAccessibilityFocus: AccessibilityInfo\.setAccessibilityFocus,[\s\S]*\}\);/,
+    /const selectedRuleQuestAccessibility = \{\s*dismiss: closeSelectedRuleQuest,\s*focusInitial: \(\) => focusModalCloseButton\(selectedRuleQuestCloseButtonRef\.current\),\s*\};/,
   );
   assert.match(
     modal,
