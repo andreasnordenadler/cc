@@ -142,7 +142,7 @@ export default function EditorialPage() {
             if (!quest) return null;
             return (
               <article id={tale.id} className={styles.card} key={tale.id}>
-                <span className={styles.tag}>Fiction · Official coat</span>
+                <span className={styles.tag}>Fiction · Official Coat of Arms</span>
                 <div className={styles.coatDisplay}>
                   {quest.badgeIdentity.image && <Image src={quest.badgeIdentity.image} alt={`${quest.badgeIdentity.name} Coat of Arms`} width={160} height={176} />}
                   <strong>{quest.badgeIdentity.name}</strong>

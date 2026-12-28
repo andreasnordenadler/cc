@@ -10,7 +10,7 @@ export function summarizeOfficialTrophyProgress(
   const total = distinctChallenges.length;
   const earned = distinctChallenges.filter((challenge) => earnedIds.has(challenge.id)).length;
   const markers = total > 0 ? [
-    { label: "First coat", threshold: 1 },
+    { label: "First Coat of Arms", threshold: 1 },
     ...(Math.ceil(total / 2) > 1 && Math.ceil(total / 2) < total
       ? [{ label: "Half the collection", threshold: Math.ceil(total / 2) }]
       : []),
