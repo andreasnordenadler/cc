@@ -55,7 +55,7 @@ test("desktop and mobile guest editorial displays the same official rule with a 
   assert.ok(weekStart);
   const current = getEditorialWeek(new Date(`${weekStart}T00:00:00.000Z`));
   assert.ok(current);
-  assert.equal((html.match(/SQC Editorial · AI-assisted/g) ?? []).length, 2);
+  assert.equal((html.match(/Side Quest Chess Editorial · AI-assisted/g) ?? []).length, 2);
   assert.match(html, /aria-labelledby="mobile-editorial-title"/);
   assert.match(html, /aria-labelledby="desktop-editorial-title"/);
   assert.match(html, /id="mobile-editorial-title">Quest of the Week<\/h2>/);
@@ -69,14 +69,14 @@ test("desktop and mobile guest editorial displays the same official rule with a 
     assert.ok(section[0].includes(current.preparation));
     assert.ok(section[0].includes("Before your game:"));
     assert.ok(section[0].includes(`href="/challenges/${current.quest.id}"`));
-    assert.ok(section[0].includes(`href="/editorial">Explore the SQC editorial library`));
+    assert.ok(section[0].includes(`href="/editorial">Explore the Side Quest Chess editorial library`));
     assert.ok(section[0].includes(`dateTime="${current.weekStart}"`));
   }
 });
 
 test("the compact AI-assisted guide links only to existing first quest and creation destinations", () => {
   const html = renderToStaticMarkup(createElement(MobileAppWebShell, { activeTab: "home", signedIn: false }));
-  assert.equal((html.match(/SQC Guide · AI-assisted/g) ?? []).length, 2);
+  assert.equal((html.match(/Side Quest Chess Guide · AI-assisted/g) ?? []).length, 2);
   for (const id of ["mobile-quick-guide-title", "desktop-quick-guide-title"]) {
     const guide = html.match(new RegExp(`<section class="sqc-home-quick-guide" aria-labelledby="${id}">.*?</section>`))?.[0];
     assert.ok(guide);
@@ -94,7 +94,7 @@ test("signed-in first reward is offered once, without replacing an active or pre
   const render = (props: Partial<Parameters<typeof MobileAppWebShell>[0]>) => renderToStaticMarkup(createElement(MobileAppWebShell, { activeTab: "home", signedIn: true, lichessUsername: "test-local", ...props }));
   const fresh = render({});
   assert.equal((fresh.match(/>Start Any Game Counts<\/a>/g) ?? []).length, 1);
-  assert.equal((fresh.match(/SQC Editorial · AI-assisted/g) ?? []).length, 1);
+  assert.equal((fresh.match(/Side Quest Chess Editorial · AI-assisted/g) ?? []).length, 1);
   assert.match(fresh, /href="\/challenges\/finish-any-game">Choose Any Game Counts<\/a>/);
   const active = render({ activeSolo: { id: "knights-before-coffee", title: "Knights Before Coffee", objective: "Official quest", instruction: "Official quest", href: "/challenges/knights-before-coffee" } });
   assert.doesNotMatch(active, />Start Any Game Counts<\/a>/);

@@ -24,7 +24,7 @@ test("official progress only counts distinct actual catalog coats and splits by 
     { difficulty: "Absurd", earned: 0, total: 1 },
   ]);
   assert.deepEqual(progress.milestones, [
-    { label: "First coat", threshold: 1, reached: true, remaining: 0 },
+    { label: "First Coat of Arms", threshold: 1, reached: true, remaining: 0 },
     { label: "Half the collection", threshold: 3, reached: false, remaining: 1 },
     { label: "Full collection", threshold: 5, reached: false, remaining: 3 },
   ]);
@@ -58,7 +58,7 @@ test("signed-in cabinet shows progress from official trophies, not non-official 
 
   assert.match(html, /The heraldry hall/);
   assert.match(html, /aria-label="Official Solo Coats of Arms unlocked" value="1" max="3"/);
-  assert.match(html, /data-reached="true"[^>]*>.*?First coat.*?Reached/);
+  assert.match(html, /data-reached="true"[^>]*>.*?First Coat of Arms.*?Reached/);
   assert.match(html, /data-reached="false"[^>]*>.*?Half the collection.*?1 to go/);
   assert.match(html, /Milestones mark collection progress only; they do not award extra trophies\./);
   assert.match(html, /From your collection/);

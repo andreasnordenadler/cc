@@ -3,7 +3,12 @@ import test from "node:test";
 
 import * as mobileApi from "../apps/mobile/src/api/sqc";
 
-test("mobile request deadline settles an unabortable native body read", async () => {
+test("mobile request deadline settles an unabortable native body read", async (t) => {
+  // Keep the immediate headers inside the 5 ms deadline even on a busy CI host.
+  // Leave the actual timeout and watchdog running for the stalled body.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  let readingBody = false;
   const fetchWithTimeout = (mobileApi as Record<string, unknown>).fetchMobileResponseWithTimeout;
   const readMobileJson = (mobileApi as Record<string, unknown>).readMobileJson;
   assert.equal(typeof fetchWithTimeout, "function");
@@ -13,7 +18,10 @@ test("mobile request deadline settles an unabortable native body read", async ()
   const nativeResponse = {
     body: null,
     headers: new Headers({ "content-type": "application/json" }),
-    json: () => new Promise<never>(() => undefined),
+    json: () => {
+      readingBody = true;
+      return new Promise<never>(() => undefined);
+    },
     ok: true,
     status: 200,
     text: () => new Promise<never>(() => undefined),
@@ -44,10 +52,14 @@ test("mobile request deadline settles an unabortable native body read", async ()
   } finally {
     if (watchdog) clearTimeout(watchdog);
   }
+  assert.equal(readingBody, true);
   assert.equal(request.signal?.aborted, true);
 });
 
-test("mobile request deadline rejects a body read that settles after the absolute deadline", async () => {
+test("mobile request deadline rejects a body read that settles after the absolute deadline", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const started = now;
   const fetchWithTimeout = (mobileApi as Record<string, unknown>).fetchMobileResponseWithTimeout as (
     url: string,
     init: RequestInit,
@@ -63,10 +75,8 @@ test("mobile request deadline rejects a body read that settles after the absolut
     body: null,
     headers: new Headers({ "content-type": "application/json" }),
     json: () => {
-      const settledAfter = Date.now() + 30;
-      while (Date.now() < settledAfter) {
-        // Simulate a native response conversion that blocks past the deadline.
-      }
+      // Model synchronous conversion passing the deadline before the timer can fire.
+      now += 30;
       return Promise.resolve({ ok: true });
     },
     ok: true,
@@ -86,6 +96,7 @@ test("mobile request deadline rejects a body read that settles after the absolut
   );
 
   await assert.rejects(() => readMobileJson(response, "bootstrap"), /mobile request timed out/i);
+  assert.equal(now - started, 30);
   assert.equal(request.signal?.aborted, true);
 });
 

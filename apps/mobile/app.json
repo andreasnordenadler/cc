@@ -15,12 +15,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.sidequestchess.app",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
-      },
-      "newArchEnabled": true
+      }
     },
     "android": {
       "package": "com.sidequestchess.app",

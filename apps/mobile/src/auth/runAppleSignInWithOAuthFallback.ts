@@ -1,4 +1,5 @@
 import { appleAuthResourceDiagnostic, appleAuthStep, reportAppleAuth, type AppleAuthReporter } from "./appleAuthDiagnostics";
+import { AppleCredentialUnavailable } from "./startNativeAppleSignIn";
 
 type AppleSignInCompletionState = "complete" | "canceled" | "fallback";
 
@@ -8,6 +9,8 @@ type AppleSignInWithOAuthFallbackParams<TNativeResult, TOAuthResult> = {
   startOAuth: () => Promise<TOAuthResult>;
   completeOAuth: (result: TOAuthResult) => Promise<AppleSignInCompletionState>;
   onDiagnostic?: AppleAuthReporter;
+  browserOnly?: boolean;
+  onCredentialUnavailable?: () => void;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -27,6 +30,12 @@ export function isAppleSignInCancellation(value: unknown): boolean {
 }
 
 function isAuthorizationInvalidRecord(value: unknown): boolean {
+  // ClerkAPIResponseError puts the API code on each leaf and a generic
+  // code on the wrapper. Only a specific, unmixed 403 can start a new flow.
+  if (isRecord(value) && value.code === "api_response_error") {
+    return value.status === 403 && Array.isArray(value.errors) && value.errors.length > 0 &&
+      value.errors.every((entry) => isRecord(entry) && entry.code === "authorization_invalid" && !("errors" in entry));
+  }
   const records = errorRecords(value);
   const explicitCodes = records
     .filter((record) => Object.prototype.hasOwnProperty.call(record, "code"))
@@ -48,7 +57,9 @@ export async function runAppleSignInWithOAuthFallback<TNativeResult, TOAuthResul
   startOAuth,
   completeOAuth,
   onDiagnostic,
-}: AppleSignInWithOAuthFallbackParams<TNativeResult, TOAuthResult>): Promise<"native" | "oauth" | "canceled"> {
+  browserOnly,
+  onCredentialUnavailable,
+}: AppleSignInWithOAuthFallbackParams<TNativeResult, TOAuthResult>): Promise<"native" | "oauth" | "canceled" | "unavailable"> {
   const runOAuth = async (): Promise<"oauth" | "canceled"> => {
     const oauthResult = await appleAuthStep("oauth_flow", startOAuth, onDiagnostic);
     reportAppleAuth(onDiagnostic, { stage: "oauth_flow", outcome: "returned" });
@@ -60,10 +71,17 @@ export async function runAppleSignInWithOAuthFallback<TNativeResult, TOAuthResul
     reportAppleAuth(onDiagnostic, { stage: "oauth_activation", outcome: completion === "complete" ? "complete" : "returned" });
     return completion === "complete" ? "oauth" : "canceled";
   };
+  if (browserOnly) return runOAuth();
+
   let nativeResult: TNativeResult;
   try {
     nativeResult = await startNative();
   } catch (caught) {
+    if (caught instanceof AppleCredentialUnavailable) {
+      if (!onCredentialUnavailable) throw caught.original;
+      onCredentialUnavailable();
+      return "unavailable";
+    }
     if (!isAuthorizationInvalidRecord(caught)) throw caught;
 
     return runOAuth();

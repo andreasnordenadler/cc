@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  deriveReleaseHermesReference,
+  resolveReleaseHermesBinaries,
   verifyHermesReleaseEvidence,
 } from "./ios-hermes-release-lib.mjs";
 
@@ -14,39 +15,31 @@ if (!appPathArgument || unexpectedArgument) {
   process.exit(2);
 }
 
-const appPath = path.resolve(appPathArgument);
-const builtHermes = path.join(appPath, "Frameworks/hermes.framework/hermes");
-let releaseHermes;
+let binaries;
 try {
-  releaseHermes = deriveReleaseHermesReference(appPath);
+  binaries = resolveReleaseHermesBinaries(appPathArgument);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(2);
 }
 
-for (const [label, binary] of [
-  ["built Hermes", builtHermes],
-  ["release Hermes reference", releaseHermes],
-]) {
-  if (!existsSync(binary)) {
-    console.error(`${label} binary not found: ${binary}`);
-    process.exit(2);
-  }
-}
-
 try {
+  const { builtHermes, releaseHermes, configuration } = binaries;
   const evidence = verifyHermesReleaseEvidence({
+    framework: path.basename(releaseHermes),
+    configuration,
+    releaseSha256: createHash("sha256").update(readFileSync(releaseHermes)).digest("hex"),
     builtUuidOutput: execFileSync("xcrun", ["dwarfdump", "--uuid", builtHermes], {
       encoding: "utf8",
     }),
     releaseUuidOutput: execFileSync("xcrun", ["dwarfdump", "--uuid", releaseHermes], {
       encoding: "utf8",
     }),
-    builtSymbolsOutput: execFileSync("nm", [builtHermes], {
+    builtSymbolsOutput: execFileSync("nm", ["-arch", "all", "-j", builtHermes], {
       encoding: "utf8",
       maxBuffer: 32 * 1024 * 1024,
     }),
-    releaseSymbolsOutput: execFileSync("nm", [releaseHermes], {
+    releaseSymbolsOutput: execFileSync("nm", ["-arch", "all", "-j", releaseHermes], {
       encoding: "utf8",
       maxBuffer: 32 * 1024 * 1024,
     }),

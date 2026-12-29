@@ -52,7 +52,7 @@ test("iOS wires native Sign in with Apple through capability and Clerk readiness
 
   assert.equal(config.ios.usesAppleSignIn, true);
   assert.ok(config.plugins.includes("expo-apple-authentication"));
-  assert.equal(mobilePackage.dependencies["expo-apple-authentication"], "~8.0.8");
+  assert.equal(mobilePackage.dependencies["expo-apple-authentication"], JSON.parse(readRepoFile("apps/mobile/node_modules/expo/bundledNativeModules.json"))["expo-apple-authentication"]);
   assert.doesNotMatch(appSource, /useSignInWithApple/);
   assert.match(appSource, /startNativeAppleSignIn\(\{/);
   assert.match(appSource, /AppleAuthentication\.signInAsync\(\{/);
@@ -67,10 +67,10 @@ test("iOS wires native Sign in with Apple through capability and Clerk readiness
   assert.equal(appleButtons.length, 2, "both signed-out account surfaces must expose the ready native Apple button on iOS");
 });
 
-test("the App Review recovery candidate advances beyond rejected build 4", () => {
+test("the App Review recovery candidate advances beyond rejected build 6", () => {
   const config = JSON.parse(readRepoFile("apps/mobile/app.json")).expo;
   assert.equal(config.version, "0.1.349");
-  assert.equal(config.ios.buildNumber, "6");
+  assert.equal(config.ios.buildNumber, "7");
 });
 
 test("Apple sign-in rejects malformed native completion values", async () => {
@@ -91,7 +91,9 @@ test("Apple sign-in reports an activatable session that cannot be activated", as
   const appSource = readRepoFile("apps/mobile/App.tsx");
   assert.match(appSource, /if \(!signInLoaded \|\| !signUpLoaded\)/);
   assert.match(appSource, /await runAppleSignInWithOAuthFallback\(\{/);
-  assert.match(appSource, /completeNative:\s*completeAppleSignIn/);
+  assert.match(appSource, /completeNative:\s*\(result\) => completeAppleSignIn\(result, transferOptions\)/);
+  assert.match(appSource, /completeOAuth:\s*\(result\) => completeAppleOAuth\(result, transferOptions\)/);
+  assert.match(appSource, /nonce: Crypto\.randomUUID\(\)/);
   assert.match(appSource, /strategy:\s*"oauth_apple"/);
   assert.match(appSource, /if \(isAppleSignInCancellation\(caught\)\) return;/);
   assert.match(appSource, /Alert\.alert\("Sign-in error", socialSignInErrorMessage\(caught\)\)/);

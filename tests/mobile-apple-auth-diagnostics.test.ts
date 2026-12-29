@@ -21,7 +21,7 @@ test("Apple alert uses an attempt-local safe reference and both native and OAuth
   const app = readFileSync(new URL("../apps/mobile/App.tsx", import.meta.url), "utf8");
   const apple = app.slice(app.indexOf("const startAppleSignIn ="), app.indexOf("const startPasswordSignIn ="));
   assert.match(apple, /const appleDiagnostics: AppleAuthDiagnostic\[\] = \[\]/);
-  assert.equal((apple.match(/onDiagnostic: reportAppleDiagnostic/g) ?? []).length, 2);
+  assert.equal((apple.match(/onDiagnostic: reportAppleDiagnostic/g) ?? []).length, 3);
   assert.match(apple, /appleAuthSupportReference\(appleDiagnostics\)/);
   assert.doesNotMatch(apple, /console\.|JSON\.stringify\(caught|caught\.message/);
 });

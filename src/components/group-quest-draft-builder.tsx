@@ -252,9 +252,23 @@ export default function GroupQuestDraftBuilder({ quests, initialQuestId }: { que
     };
   }, []);
 
-  useEffect(() => {
+  function changeQuestSource(source: QuestPickerSource) {
+    if (source === questPickerSource) return;
+    setQuestPickerSource(source);
     setQuestListLimit(questPickerPageSize);
-  }, [questPickerSource, questSearch, showSelectedOnly]);
+  }
+
+  function changeQuestSearch(search: string) {
+    if (search === questSearch) return;
+    setQuestSearch(search);
+    setQuestListLimit(questPickerPageSize);
+  }
+
+  function changeSelectedOnly(selectedOnly: boolean) {
+    if (selectedOnly === showSelectedOnly) return;
+    setShowSelectedOnly(selectedOnly);
+    setQuestListLimit(questPickerPageSize);
+  }
 
   function applyQuickDuration(days: number) {
     setEndAt(endAtFromStart(startAt, days));
@@ -394,22 +408,22 @@ export default function GroupQuestDraftBuilder({ quests, initialQuestId }: { que
                 <div className="groupquests-create-search-shell">
                   <input
                     aria-label="Search Side Quests"
-                    onChange={(event) => setQuestSearch(event.target.value)}
+                    onChange={(event) => changeQuestSearch(event.target.value)}
                     placeholder="Search Side Quests"
                     type="search"
                     value={questSearch}
                   />
                   {questSearch ? (
-                    <button type="button" onClick={() => setQuestSearch("")}>
+                    <button type="button" onClick={() => changeQuestSearch("")}>
                       Clear
                     </button>
                   ) : null}
                 </div>
                 <div className="groupquests-create-filter-row" aria-label="Create picker filters">
-                  <button className={!showSelectedOnly ? "active" : undefined} type="button" onClick={() => setShowSelectedOnly(false)}>
+                  <button className={!showSelectedOnly ? "active" : undefined} type="button" onClick={() => changeSelectedOnly(false)}>
                     Browse
                   </button>
-                  <button className={showSelectedOnly ? "active" : undefined} type="button" onClick={() => setShowSelectedOnly(true)}>
+                  <button className={showSelectedOnly ? "active" : undefined} type="button" onClick={() => changeSelectedOnly(true)}>
                     Selected ({selectedQuestIds.length})
                   </button>
                 </div>
@@ -417,7 +431,7 @@ export default function GroupQuestDraftBuilder({ quests, initialQuestId }: { que
                   <button
                     aria-selected={questPickerSource === "official"}
                     className={questPickerSource === "official" ? "active official" : "official"}
-                    onClick={() => setQuestPickerSource("official")}
+                    onClick={() => changeQuestSource("official")}
                     role="tab"
                     type="button"
                   >
@@ -426,7 +440,7 @@ export default function GroupQuestDraftBuilder({ quests, initialQuestId }: { que
                   <button
                     aria-selected={questPickerSource === "community"}
                     className={questPickerSource === "community" ? "active community" : "community"}
-                    onClick={() => setQuestPickerSource("community")}
+                    onClick={() => changeQuestSource("community")}
                     role="tab"
                     type="button"
                   >

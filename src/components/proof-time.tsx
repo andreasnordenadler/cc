@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+const subscribeToHydration = () => () => {};
 
 type ProofTimeProps = {
   value?: string;
@@ -13,22 +15,23 @@ export default function ProofTime({
   fallback = "Recorded by the suspicious little verifier",
   mode = "dateTime",
 }: ProofTimeProps) {
-  const [label, setLabel] = useState(() => formatProofTime(value, fallback, mode));
-
-  useEffect(() => {
-    setLabel(formatProofTime(value, fallback, mode, Intl.DateTimeFormat().resolvedOptions().timeZone));
-  }, [fallback, mode, value]);
+  // Use one stable server snapshot until the viewer's locale and time zone are available.
+  const label = useSyncExternalStore(
+    subscribeToHydration,
+    () => formatProofTime(value, fallback, mode),
+    () => formatProofTime(value, fallback, mode, "UTC", "en-US"),
+  );
 
   return <>{label}</>;
 }
 
-function formatProofTime(value: string | undefined, fallback: string, mode: "date" | "dateTime", timeZone?: string) {
+function formatProofTime(value: string | undefined, fallback: string, mode: "date" | "dateTime", timeZone?: string, locale?: string) {
   if (!value) return fallback;
 
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return fallback;
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",

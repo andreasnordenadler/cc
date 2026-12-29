@@ -457,7 +457,7 @@ function QuestOfTheWeek({ editorialWeek, headingId }: { editorialWeek: Editorial
     <section className="sqc-home-editorial" aria-labelledby={headingId}>
       <Image src={toMobileAssetPath(quest.badgeIdentity.image) ?? mobileAsset.fallbackBadge} alt="" width={100} height={112} />
       <div className="sqc-home-editorial-copy">
-        <p className="sqc-home-editorial-kicker">SQC Editorial · AI-assisted</p>
+        <p className="sqc-home-editorial-kicker">Side Quest Chess Editorial · AI-assisted</p>
         <h2 id={headingId}>Quest of the Week</h2>
         <p className="sqc-home-editorial-quest"><strong>{quest.title}</strong> · {quest.difficulty} · {quest.reward} points</p>
         <p>{quest.objective}</p>
@@ -469,7 +469,7 @@ function QuestOfTheWeek({ editorialWeek, headingId }: { editorialWeek: Editorial
       </div>
       <div className="sqc-home-editorial-actions">
         <Link href={`/challenges/${quest.id}`} className="sqc-home-editorial-link">View quest &amp; full rules <span aria-hidden="true">→</span></Link>
-        <Link href="/editorial" className="sqc-home-editorial-link">Explore the SQC editorial library <span aria-hidden="true">→</span></Link>
+        <Link href="/editorial" className="sqc-home-editorial-link">Explore the Side Quest Chess editorial library <span aria-hidden="true">→</span></Link>
       </div>
     </section>
   );
@@ -479,7 +479,7 @@ function HomeQuickGuide({ headingId }: { headingId: string }) {
   return (
     <section className="sqc-home-quick-guide" aria-labelledby={headingId}>
       <header>
-        <p className="sqc-home-editorial-kicker">SQC Guide · AI-assisted</p>
+        <p className="sqc-home-editorial-kicker">Side Quest Chess Guide · AI-assisted</p>
         <h2 id={headingId}>Three ways to begin</h2>
       </header>
       <div className="sqc-home-guide-grid">
